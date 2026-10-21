@@ -1,0 +1,31 @@
+# Root binaries
+/bin/
+/dist/
+/sklr
+/skleroznik
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test artifacts and local databases
+*.db
+*.sqlite
+*.sqlite3
+*.log
+.vault/
+*.sec
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Secrets and environment
+.env
+.env.*
+*.token
+*.key
+*.pem

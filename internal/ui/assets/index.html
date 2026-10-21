@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Склерозник — Единая база знаний</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-hover: #334155;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --code-bg: #090d16;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: 8px;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 260px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    select, button {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent-dark);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover { background: var(--accent); color: #0f172a; }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      overflow: hidden;
+    }
+    .sidebar {
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      background: #131c31;
+    }
+    .note-card {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .note-card:hover, .note-card.active {
+      background: var(--panel);
+    }
+    .note-card-title {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 6px;
+      color: #fff;
+    }
+    .badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--panel-hover);
+      color: var(--muted);
+    }
+    .badge.scope { color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .badge.project { color: #c084fc; background: rgba(192, 132, 252, 0.14); }
+    .badge.verified { color: var(--green); background: rgba(34, 197, 94, 0.14); }
+    .badge.draft { color: var(--amber); background: rgba(245, 158, 11, 0.14); }
+    .snippet {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .content {
+      overflow-y: auto;
+      padding: 28px 36px;
+    }
+    .note-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+    .note-title {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 0 0 12px 0;
+    }
+    .note-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .markdown-body {
+      line-height: 1.65;
+      font-size: 15px;
+      white-space: pre-wrap;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .form-group label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .form-group input, .form-group select, .form-group textarea {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    .form-group textarea {
+      min-height: 320px;
+      font-family: "JetBrains Mono", monospace;
+      line-height: 1.5;
+    }
+    .alert-box {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid var(--amber);
+      color: #fde68a;
+      font-size: 13px;
+    }
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      margin-top: 80px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">🧠 Склерозник</div>
+    <input id="q" class="search-input" type="text" placeholder="Поиск (например: как настроить антигравити, прокси телеграм...)" />
+    <select id="scopeFilter">
+      <option value="all">Все разделы (Scope)</option>
+      <option value="system">System (ОС / Софт)</option>
+      <option value="recipes">Recipes (Рецепты / Фиксы)</option>
+      <option value="projects">Projects (Проекты)</option>
+      <option value="restricted">Restricted (Закрытое)</option>
+    </select>
+    <select id="projectFilter">
+      <option value="all">Все проекты</option>
+    </select>
+    <select id="sensFilter">
+      <option value="confidential">Допуск: до Confidential</option>
+      <option value="internal">Допуск: до Internal</option>
+      <option value="public">Допуск: только Public</option>
+      <option value="restricted">Допуск: Полный (Restricted)</option>
+    </select>
+    <input id="vaultSecret" type="password" placeholder="🔑 Пароль секретов (.vault)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;font-size:13px;width:190px;" />
+    <button class="primary" onclick="openEditor()">+ Новая заметка</button>
+  </header>
+
+  <div class="main">
+    <div id="list" class="sidebar"></div>
+    <div id="viewer" class="content">
+      <div class="empty">Выберите заметку слева или введите поисковый запрос сверху</div>
+    </div>
+  </div>
+
+  <script>
+    let currentNotes = [];
+    let activeNote = null;
+
+    async function loadProjects() {
+      const sens = document.getElementById('sensFilter').value;
+      const res = await fetch('/api/projects?max_sensitivity=' + encodeURIComponent(sens));
+      const projects = await res.json();
+      const sel = document.getElementById('projectFilter');
+      const current = sel.value;
+      sel.innerHTML = '<option value="all">Все проекты</option>';
+      (projects || []).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p;
+        opt.textContent = 'Проект: ' + p;
+        sel.appendChild(opt);
+      });
+      sel.value = current || 'all';
+    }
+
+    async function doSearch() {
+      const q = document.getElementById('q').value;
+      const scope = document.getElementById('scopeFilter').value;
+      const project = document.getElementById('projectFilter').value;
+      const sens = document.getElementById('sensFilter').value;
+
+      const params = new URLSearchParams({ q, scope, project, max_sensitivity: sens });
+      const res = await fetch('/api/search?' + params.toString());
+      currentNotes = (await res.json()) || [];
+      renderList();
+    }
+
+    function renderList() {
+      const listEl = document.getElementById('list');
+      if (!currentNotes.length) {
+        listEl.innerHTML = '<div class="empty">Ничего не найдено</div>';
+        return;
+      }
+      listEl.innerHTML = currentNotes.map(n => `
+        <div class="note-card ${activeNote && activeNote.id === n.id ? 'active' : ''}" data-note-id="${escapeHtml(n.id)}" onclick="loadNote(this.dataset.noteId)">
+          <div class="note-card-title">${escapeHtml(n.title)}</div>
+          <div class="badges">
+            <span class="badge scope">${escapeHtml(n.scope)}</span>
+            ${n.project ? `<span class="badge project">#${escapeHtml(n.project)}</span>` : ''}
+            <span class="badge ${escapeHtml(n.status)}">${escapeHtml(n.status)}</span>
+            <span class="badge">${escapeHtml(n.sensitivity)}</span>
+          </div>
+          <div class="snippet">${escapeHtml(n.snippet || '')}</div>
+        </div>
+      `).join('');
+    }
+
+    async function loadNote(id) {
+      const sens = document.getElementById('sensFilter').value;
+      const secret = document.getElementById('vaultSecret').value;
+      const headers = {};
+      if (secret) headers['X-Vault-Secret'] = secret;
+      const res = await fetch('/api/note?id=' + encodeURIComponent(id) + '&max_sensitivity=' + encodeURIComponent(sens), { headers });
+      if (!res.ok) {
+        alert('Ошибка загрузки заметки: ' + await res.text());
+        return;
+      }
+      activeNote = await res.json();
+      renderList();
+      renderNote(activeNote);
+    }
+
+    function renderNote(n) {
+      const viewer = document.getElementById('viewer');
+      const warnings = (n.verification_notes || []).length
+        ? `<div class="alert-box"><strong>Замечания фактчекера:</strong><br/>${n.verification_notes.map(escapeHtml).join('<br/>')}</div>`
+        : '';
+      viewer.innerHTML = `
+        <div class="note-header">
+          <h1 class="note-title">${escapeHtml(n.title)}</h1>
+          <div class="badges">
+            <span class="badge scope">Раздел: ${escapeHtml(n.scope)}</span>
+            ${n.project ? `<span class="badge project">Проект: ${escapeHtml(n.project)}</span>` : ''}
+            <span class="badge ${escapeHtml(n.status)}">Статус: ${escapeHtml(n.status)}</span>
+            <span class="badge">Допуск: ${escapeHtml(n.sensitivity)}</span>
+            <span class="badge">Файл: ${escapeHtml(n.rel_path)}</span>
+          </div>
+          ${(n.tags || []).length ? `<div class="badges">Теги: ${n.tags.map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+          ${(n.aliases || []).length ? `<div class="badges">Алиасы: ${n.aliases.map(a => `<span class="badge">${escapeHtml(a)}</span>`).join('')}</div>` : ''}
+          <div class="note-actions">
+            <button onclick="openEditor(activeNote)">✏️ Редактировать</button>
+            <button onclick="verifyNote(activeNote.id)">🔍 Проверить фактчекером</button>
+          </div>
+        </div>
+        ${warnings}
+        <div class="markdown-body">${escapeHtml(n.body)}</div>
+      `;
+    }
+
+    async function verifyNote(id) {
+      const sens = document.getElementById('sensFilter').value;
+      const res = await fetch('/api/verify?id=' + encodeURIComponent(id) + '&max_sensitivity=' + encodeURIComponent(sens), { method: 'POST' });
+      if (!res.ok) {
+        alert('Ошибка проверки: ' + await res.text());
+        return;
+      }
+      const data = await res.json();
+      await loadNote(id);
+      await doSearch();
+      alert('Проверка завершена. Статус: ' + data.promoted_status);
+    }
+
+    function openEditor(note = null) {
+      const isEdit = !!note;
+      const n = note || {
+        id: '', title: '', scope: 'recipes', project: '',
+        sensitivity: 'internal', status: 'draft', tags: [], aliases: [], body: ''
+      };
+      const viewer = document.getElementById('viewer');
+      viewer.innerHTML = `
+        <h2>${isEdit ? 'Редактирование заметки' : 'Новая заметка'}</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Заголовок (Title)</label>
+            <input id="f_title" value="${escapeHtml(n.title)}" placeholder="Например: Установка и настройка Antigravity" />
+          </div>
+          <div class="form-group">
+            <label>ID (оставьте пустым для автогенерации)</label>
+            <input id="f_id" value="${escapeHtml(n.id)}" ${isEdit ? 'readonly' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Раздел (Scope)</label>
+            <select id="f_scope">
+              <option value="system" ${n.scope==='system'?'selected':''}>system (ОС / Окружение)</option>
+              <option value="recipes" ${n.scope==='recipes'?'selected':''}>recipes (Рецепты / Решения)</option>
+              <option value="projects" ${n.scope==='projects'?'selected':''}>projects (Проекты)</option>
+              <option value="restricted" ${n.scope==='restricted'?'selected':''}>restricted (Секретное)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Проект (Project, например: crm, erp-1c)</label>
+            <input id="f_project" value="${escapeHtml(n.project || '')}" placeholder="Необязательно" />
+          </div>
+          <div class="form-group">
+            <label>Уровень допуска (Sensitivity)</label>
+            <select id="f_sens">
+              <option value="public" ${n.sensitivity==='public'?'selected':''}>public</option>
+              <option value="internal" ${n.sensitivity==='internal'?'selected':''}>internal</option>
+              <option value="confidential" ${n.sensitivity==='confidential'?'selected':''}>confidential</option>
+              <option value="restricted" ${n.sensitivity==='restricted'?'selected':''}>restricted</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Теги (через запятую)</label>
+            <input id="f_tags" value="${escapeHtml((n.tags || []).join(', '))}" placeholder="fedora, proxy, antigravity" />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:14px">
+          <label>Алиасы / поисковые фразы (через запятую)</label>
+          <input id="f_aliases" value="${escapeHtml((n.aliases || []).join(', '))}" placeholder="как настроить антигравити, поднять антигравити" />
+        </div>
+        <div class="form-group" style="margin-bottom:14px">
+          <label>Содержимое (Markdown)</label>
+          <textarea id="f_body">${escapeHtml(n.body)}</textarea>
+        </div>
+        <div class="note-actions">
+          <button class="primary" onclick="saveNote()">💾 Сохранить</button>
+          ${isEdit ? `<button onclick="renderNote(activeNote)">Отмена</button>` : ''}
+        </div>
+      `;
+    }
+
+    async function saveNote() {
+      const payload = {
+        id: document.getElementById('f_id').value.trim(),
+        title: document.getElementById('f_title').value.trim(),
+        scope: document.getElementById('f_scope').value,
+        project: document.getElementById('f_project').value.trim(),
+        sensitivity: document.getElementById('f_sens').value,
+        tags: document.getElementById('f_tags').value.split(',').map(s => s.trim()).filter(Boolean),
+        aliases: document.getElementById('f_aliases').value.split(',').map(s => s.trim()).filter(Boolean),
+        body: document.getElementById('f_body').value,
+        secret: document.getElementById('vaultSecret').value
+      };
+      const res = await fetch('/api/note', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        alert('Ошибка сохранения: ' + errText);
+        return;
+      }
+      const saved = await res.json();
+      await loadProjects();
+      await doSearch();
+      await loadNote(saved.id);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    document.getElementById('q').addEventListener('input', () => doSearch());
+    document.getElementById('scopeFilter').addEventListener('change', () => doSearch());
+    document.getElementById('projectFilter').addEventListener('change', () => doSearch());
+    document.getElementById('sensFilter').addEventListener('change', async () => {
+      await loadProjects();
+      await doSearch();
+    });
+
+    loadProjects().then(() => doSearch());
+  </script>
+</body>
+</html>
