@@ -1,0 +1,33 @@
+# Build context hygiene: keep the image build small and never leak user data
+# into the image.
+
+# VCS and IDE
+.git
+.gitignore
+.vscode
+.idea
+
+# Local data that must never enter the image
+.history
+.vault
+*.db
+*.db-shm
+*.db-wal
+*.bak
+*.tmp
+audit.jsonl*
+.env
+
+# Build outputs
+bin/
+dist/
+sklr
+sklr.exe
+
+# Runtime artifacts (the go:embed'ed templates skleroznik.yaml are NOT
+# excluded — the build needs them)
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
+REVIEW.md

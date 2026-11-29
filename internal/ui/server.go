@@ -11,10 +11,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"skleroznik/internal/config"
 	"skleroznik/internal/domain"
@@ -171,6 +175,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/session-llm", s.handleSessionLLM)
 	mux.HandleFunc("/api/delete", s.handleDelete)
 	mux.HandleFunc("/api/meta", s.handleMeta)
+	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			s.handleConfigGet(w, r)
+		case http.MethodPost:
+			s.handleConfigPost(w, r)
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
 	mux.HandleFunc("/api/tree", s.handleTree)
 	mux.HandleFunc("/api/history", s.handleHistory)
 	mux.HandleFunc("/api/restore", s.handleRestore)
@@ -670,6 +684,148 @@ func (s *Server) deleteNoteChecked(w http.ResponseWriter, id, maxSens string, pu
 // handleMeta returns the UI configuration: scopes (with allow_projects and
 // allowed sensitivities), sensitivity levels, encryption settings and the
 // count of already-encrypted bodies (drives the first-password UX).
+// handleConfigGet serves the web config editor: the path of the active
+// skleroznik.yaml, the raw file text (comments preserved) and the structured
+// view the form tab edits.
+func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request) {
+	raw := ""
+	if s.cfg.SourcePath != "" {
+		if b, err := os.ReadFile(s.cfg.SourcePath); err == nil {
+			raw = string(b)
+		}
+	}
+	writeJSON(w, map[string]any{
+		"path":     s.cfg.SourcePath,
+		"raw_yaml": raw,
+		// Structured view of the fields the form edits (plus read-only paths
+		// shown for orientation).
+		"encryption":            s.cfg.Encryption,
+		"forbidden_patterns":    s.cfg.Verifier.ForbiddenPatterns,
+		"max_history_depth":     s.cfg.Storage.MaxHistoryDepth,
+		"auto_reindex_on_start": s.cfg.Index.AutoReindexOnStart,
+		"storage_root":          s.cfg.Storage.Root,
+		"index_db_path":         s.cfg.Index.DBPath,
+		"scopes":                s.cfg.Scopes,
+	})
+}
+
+// handleConfigPost validates and atomically saves skleroznik.yaml. Two modes:
+// a full raw_yaml replacement, or mode=form — a patch of the editor's fields
+// (encryption, forbidden_patterns, max_history_depth, auto_reindex_on_start)
+// merged onto the current config so the untouched sections survive.
+//
+// The running daemon keeps pointers to the loaded config everywhere (FileStore,
+// Index, Verifier, the fsnotify watcher), so nothing is swapped in memory:
+// the file is saved, the response always reports restart_required=true, and
+// the restart picks the new file up. That trades instant hot-reload for zero
+// in-memory races.
+func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		RawYAML            string                    `json:"raw_yaml"`
+		Mode               string                    `json:"mode"`
+		Encryption         *config.EncryptionConfig  `json:"encryption"`
+		ForbiddenPatterns  []config.ForbiddenPattern `json:"forbidden_patterns"`
+		MaxHistoryDepth    *int                      `json:"max_history_depth"`
+		AutoReindexOnStart *bool                     `json:"auto_reindex_on_start"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.cfg.SourcePath == "" {
+		http.Error(w, "config source path is unknown (started without a file?)", http.StatusInternalServerError)
+		return
+	}
+
+	switch {
+	case req.RawYAML != "":
+		// Validate the exact text the user saved (ParseBytes applies the same
+		// ~/ expansion and defaults the daemon used at boot); the text itself
+		// is written back byte-for-byte, comments survive.
+		if _, err := config.ParseBytes([]byte(req.RawYAML)); err != nil {
+			http.Error(w, "config validation failed: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+	case req.Mode == "form":
+		// Patch the form fields onto the raw file text — not onto the expanded
+		// in-memory config — so ~/ paths in skleroznik.yaml stay relative and
+		// the YAML tab does not desync after a form save. Validation runs on a
+		// fully expanded copy of the patched text.
+		rawData, err := os.ReadFile(s.cfg.SourcePath)
+		if err != nil {
+			http.Error(w, "read config: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		var c config.Config
+		if err := yaml.Unmarshal(rawData, &c); err != nil {
+			http.Error(w, "current skleroznik.yaml does not parse: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		if req.Encryption != nil {
+			c.Encryption = *req.Encryption
+		}
+		if req.ForbiddenPatterns != nil {
+			c.Verifier.ForbiddenPatterns = req.ForbiddenPatterns
+		}
+		if req.MaxHistoryDepth != nil {
+			c.Storage.MaxHistoryDepth = *req.MaxHistoryDepth
+		}
+		if req.AutoReindexOnStart != nil {
+			c.Index.AutoReindexOnStart = *req.AutoReindexOnStart
+		}
+		patched, err := yaml.Marshal(&c)
+		if err != nil {
+			http.Error(w, "YAML marshal error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if _, err := config.ParseBytes(patched); err != nil {
+			http.Error(w, "config validation failed: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		req.RawYAML = string(patched) // the patched (unexpanded) text is what gets written
+	default:
+		http.Error(w, `provide either "raw_yaml" or "mode":"form"`, http.StatusBadRequest)
+		return
+	}
+
+	dataToWrite := []byte(req.RawYAML)
+	// Atomic save: temp file next to the target (same filesystem), 0o600,
+	// then rename — a crash mid-write never truncates the real config.
+	dir := filepath.Dir(s.cfg.SourcePath)
+	tmp, err := os.CreateTemp(dir, ".skleroznik-yaml-*")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	tmpName := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(dataToWrite); err != nil {
+		tmp.Close()
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.Chmod(tmpName, 0o600); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.Rename(tmpName, s.cfg.SourcePath); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	ok = true
+	s.audit("ui", "update-config", "", "")
+	writeJSON(w, map[string]any{"saved": true, "applied": false, "restart_required": true})
+}
+
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -689,6 +845,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"scopes":          s.cfg.Scopes,
 		"sensitivities":   s.cfg.Sensitivities,
+		"default_scope":   s.cfg.DefaultScope(),
 		"encryption":      s.cfg.Encryption,
 		"encrypted_count": encrypted,
 		"has_keypair":     vault.HasKeyPair(s.store.VaultDir()),
@@ -1311,7 +1468,21 @@ AUTHORSHIP: pass model (your LLM name, e.g. claude-sonnet-4) to skleroznik_add/s
 RULES: encrypted bodies are not indexed (search by title/tags); raise max_sensitivity for restricted notes; encrypted notes cannot be deleted (skleroznik_delete) — user only; editing (skleroznik_update) works only after the session is unlocked and the user enables "🤖 LLM Access"; decryption via MCP is forbidden; plain deletion requires explicit user confirmation.`, s.baseURL, s.baseURL)
 }
 
+// mcpScopeList renders the real scope keys from the config as a sorted,
+// comma-joined list for the MCP tool schemas — the tools must advertise the
+// scopes this installation actually has, not a hardcoded set.
+func (s *Server) mcpScopeList() string {
+	names := make([]string, 0, len(s.cfg.Scopes))
+	for name := range s.cfg.Scopes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 func (s *Server) mcpTools() []map[string]any {
+	scopeAny := s.mcpScopeList() + " or all"
+	scopeOnly := s.mcpScopeList()
 	return []map[string]any{
 		{
 			"name":        "skleroznik_search",
@@ -1320,7 +1491,7 @@ func (s *Server) mcpTools() []map[string]any {
 				"type": "object",
 				"properties": map[string]any{
 					"query":           map[string]any{"type": "string", "description": "Search query"},
-					"scope":           map[string]any{"type": "string", "description": "Scope: system, recipes, projects, all"},
+					"scope":           map[string]any{"type": "string", "description": "Scope: " + scopeAny},
 					"project":         map[string]any{"type": "string", "description": "Project name or all"},
 					"max_sensitivity": map[string]any{"type": "string", "description": "public, internal, confidential, restricted"},
 					"status":          map[string]any{"type": "string", "description": "draft, verified, deprecated"},
@@ -1363,7 +1534,7 @@ func (s *Server) mcpTools() []map[string]any {
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"scope":           map[string]any{"type": "string", "description": "system, recipes, projects, all"},
+					"scope":           map[string]any{"type": "string", "description": scopeAny + " (omit for all)"},
 					"project":         map[string]any{"type": "string"},
 					"max_sensitivity": map[string]any{"type": "string"},
 					"limit":           map[string]any{"type": "number", "description": "default 100"},
@@ -1407,7 +1578,7 @@ func (s *Server) mcpTools() []map[string]any {
 				"type": "object",
 				"properties": map[string]any{
 					"title":       map[string]any{"type": "string"},
-					"scope":       map[string]any{"type": "string", "description": "system, recipes, projects, restricted"},
+					"scope":       map[string]any{"type": "string", "description": "Scope: " + scopeOnly + " (default: " + s.cfg.DefaultScope() + ")"},
 					"project":     map[string]any{"type": "string"},
 					"sensitivity": map[string]any{"type": "string", "description": "public, internal, confidential, restricted"},
 					"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
@@ -1666,7 +1837,7 @@ func (s *Server) mcpAdd(w http.ResponseWriter, id any, args map[string]any, mcpC
 	model, _ := args["model"].(string)
 	model = sanitizeIdentity(model)
 	if scope == "" {
-		scope = "recipes"
+		scope = s.cfg.DefaultScope()
 	}
 	note := &domain.Note{
 		Frontmatter: domain.Frontmatter{
@@ -2082,10 +2253,17 @@ const auditMaxBytes int64 = 200 << 10
 
 // auditPath resolves the audit journal location: SKLEROZNIK_STATE_DIR when set
 // (tests use it to keep their hands off the user's real state directory),
-// ~/.local/state/skleroznik otherwise.
+// %LocalAppData%\skleroznik on Windows, ~/.local/state/skleroznik otherwise.
 func auditPath() (string, error) {
 	if dir := os.Getenv("SKLEROZNIK_STATE_DIR"); dir != "" {
 		return filepath.Join(dir, "audit.jsonl"), nil
+	}
+	if runtime.GOOS == "windows" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(cache, "skleroznik", "audit.jsonl"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

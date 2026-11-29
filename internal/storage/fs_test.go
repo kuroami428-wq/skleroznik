@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -67,7 +68,7 @@ func TestSaveOverwriteDeleteHistory(t *testing.T) {
 		}
 		want[string(raw)] = true
 		info, _ := entry.Info()
-		if info.Mode().Perm() != 0o600 {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 { // POSIX perms only
 			t.Errorf("snapshot mode %o", info.Mode().Perm())
 		}
 	}

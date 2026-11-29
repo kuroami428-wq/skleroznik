@@ -96,6 +96,14 @@
   .audit-ts { color: var(--muted); white-space: nowrap; }
   a.badge { text-decoration: none; cursor: pointer; }
   a.badge:hover { color: var(--accent); text-decoration: underline; }
+  /* Config editor */
+  .settings-page { padding: 18px 22px; max-width: 860px; margin: 0 auto; }
+  .settings-page h4 { margin: 18px 0 8px; }
+  .cfg-pattern { display: flex; gap: 6px; margin: 4px 0; }
+  .cfg-pattern input { flex: 1; }
+  .cfg-ro { font-size: 12.5px; color: var(--muted); border-collapse: collapse; }
+  .cfg-ro td { padding: 3px 12px 3px 0; }
+  .mono { font-family: ui-monospace, monospace; }
   .toggle-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
   .result-line { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
   #list { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
@@ -248,6 +256,7 @@
       <button onclick="bulkDecrypt()" data-i18n="bulkDecrypt">📄 Расшифровать базу</button>
       <button onclick="openChangePassword()" data-i18n="changePassword">🔑 Сменить мастер-пароль</button>
       <button onclick="openAccessLog()" data-i18n="audit">📜 Лог обращений</button>
+      <button onclick="openSettings()" data-i18n="settings">⚙️ Настройки</button>
       <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;">
         <input id="vaultSecret" type="password" data-i18n-ph="vault.ph" autocomplete="off">
         <div style="font-size:11px;color:var(--muted);margin:4px 0 6px;" data-i18n="vault.hint">Раскрывает {{secret:…}} в заметках. Введите ключ и нажмите «Применить» — открытая заметка перечитается.</div>
@@ -333,7 +342,7 @@
 <script>
 'use strict';
 /* ============================ state ============================ */
-let meta = { scopes: {}, sensitivities: [], encryption: {}, encrypted_count: 0, has_keypair: false };
+let meta = { scopes: {}, sensitivities: [], default_scope: 'recipes', encryption: {}, encrypted_count: 0, has_keypair: false };
 let notes = [];            // metadata from /api/tree
 let activeNote = null;     // full note currently open
 let mode = LS_get('mode') || 'tree';
@@ -462,6 +471,23 @@ const I18N = {
     'log.back': '← К базе', 'log.refresh': '🔄 Обновить', 'log.limit': 'Сколько записей загрузить',
     'log.ph': 'Фильтр: note_id, действие, модель…', 'log.all': 'Все',
     'log.empty': 'Лог пуст — обращений к confidential/restricted заметкам и мутаций пока не было.',
+    'settings': '⚙️ Настройки', 'settings.title': 'Настройки',
+    'settings.tab.form': 'Основные', 'settings.tab.yaml': 'YAML',
+    'settings.formHint': 'Сохранение формы перезаписывает YAML без исходных комментариев; чтобы сохранить комментарии, используйте вкладку YAML.',
+    'settings.encryption': 'Шифрование на диске (уровни)',
+    'settings.lockTtl': 'Срок жизни сессии разлочки, минут',
+    'settings.patterns': 'Фактчекер: запрещённые паттерны (regex + сообщение)',
+    'settings.addPattern': '+ Добавить правило', 'settings.removePattern': '✕',
+    'settings.history': 'Индекс и история',
+    'settings.maxHistory': 'Макс. глубина истории .history',
+    'settings.autoReindex': 'Автопереиндексация при старте',
+    'settings.readonly': 'Пути и scopes (только просмотр — меняются в YAML с перезапуском)',
+    'settings.storageRoot': 'storage.root',
+    'settings.save': 'Сохранить', 'settings.saved': 'Настройки сохранены',
+    'settings.restart': 'Настройки сохранены в skleroznik.yaml. Для применения перезапустите демон: systemctl --user restart skleroznik.service (или sklr daemon).',
+    'settings.encryptHint': 'Включено шифрование уровней — после перезапуска нажмите «🔐 Зашифровать базу» в меню ⚙️.',
+    'settings.fail': 'Ошибка сохранения: {e}', 'settings.failLoad': 'Не удалось загрузить конфиг: {e}',
+    'settings.discard.title': 'Открыть настройки?', 'settings.discard.text': 'В редакторе заметки есть несохранённые изменения — они будут потеряны.',
     'cp.title': '🔑 Сменить мастер-пароль',
     'cp.old.ph': 'Текущий мастер-пароль', 'cp.new.ph': 'Новый мастер-пароль', 'cp.repeat.ph': 'Повторите новый пароль',
     'cp.hint': 'Все зашифрованные тела (enc:v1/v2/v3) будут перешифрованы под новый пароль; конверт vault.key.enc перепакуется. Прервать процесс невозможно — не закрывайте страницу.',
@@ -592,6 +618,23 @@ const I18N = {
     'log.back': '← To notes', 'log.refresh': '🔄 Refresh', 'log.limit': 'How many records to load',
     'log.ph': 'Filter: note_id, action, model…', 'log.all': 'All',
     'log.empty': 'Log is empty — no reads of confidential/restricted notes or mutations yet.',
+    'settings': '⚙️ Settings', 'settings.title': 'Settings',
+    'settings.tab.form': 'General', 'settings.tab.yaml': 'YAML',
+    'settings.formHint': 'Saving via the form rewrites the YAML without the original comments; use the YAML tab to keep them.',
+    'settings.encryption': 'At-rest encryption (levels)',
+    'settings.lockTtl': 'Unlock session lifetime, minutes',
+    'settings.patterns': 'Fact checker: forbidden patterns (regex + message)',
+    'settings.addPattern': '+ Add rule', 'settings.removePattern': '✕',
+    'settings.history': 'Index and history',
+    'settings.maxHistory': 'Max .history depth',
+    'settings.autoReindex': 'Auto reindex on start',
+    'settings.readonly': 'Paths and scopes (read-only — edit the YAML and restart)',
+    'settings.storageRoot': 'storage.root',
+    'settings.save': 'Save', 'settings.saved': 'Settings saved',
+    'settings.restart': 'Settings saved to skleroznik.yaml. Restart the daemon to apply: systemctl --user restart skleroznik.service (or sklr daemon).',
+    'settings.encryptHint': 'Encryption levels enabled — after the restart click "🔐 Encrypt base" in the ⚙️ menu.',
+    'settings.fail': 'Save failed: {e}', 'settings.failLoad': 'Failed to load config: {e}',
+    'settings.discard.title': 'Open settings?', 'settings.discard.text': 'The note editor has unsaved changes — they will be lost.',
     'cp.title': '🔑 Change master password',
     'cp.old.ph': 'Current master password', 'cp.new.ph': 'New master password', 'cp.repeat.ph': 'Repeat new password',
     'cp.hint': 'All encrypted bodies (enc:v1/v2/v3) are re-encrypted under the new password; vault.key.enc is rewrapped. Do not close the page — the process cannot be interrupted.',
@@ -658,6 +701,9 @@ function setLang(l) {
   LS_set('lang', l);
   applyI18n();
   if (auditView) { renderAuditPage(); return; } // log page: re-render, no reload
+  // Settings page: rebuild from settingsData (unsaved form edits are reset —
+  // the visible restart banner keeps the user oriented).
+  if (settingsData && document.querySelector('.settings-page')) { renderSettings(); return; }
   renderFilters();
   renderList();
   // Re-render the note view only when the editor is closed: while $('f_body')
@@ -954,9 +1000,12 @@ function renderTree(listEl) {
     catch { expanded = new Set(); }
   }
 
+  // Known scopes keep their fixed order; fully custom scopes (no system/
+  // recipes/projects/restricted in the config) sort alphabetically after them.
   const groupOrder = ['system', 'recipes', 'projects', 'restricted'];
+  const scopeRank = s => { const i = groupOrder.indexOf(s); return i === -1 ? groupOrder.length : i; };
   const scopes = [...new Set(list.map(n => n.scope))]
-    .sort((a, b) => (groupOrder.indexOf(a) + 1 || 99) - (groupOrder.indexOf(b) + 1 || 99));
+    .sort((a, b) => scopeRank(a) - scopeRank(b) || a.localeCompare(b));
 
   for (const scope of scopes) {
     const items = list.filter(n => n.scope === scope);
@@ -1628,6 +1677,142 @@ function renderAuditRows() {
   $('auditRowsBox').innerHTML = auditRowsHtml(rows);
 }
 
+/* ============================ settings page ============================ */
+// The config editor renders into #viewer like the note view: a "General" form
+// tab (no YAML knowledge required) and a raw YAML tab for everything else.
+// Saving always writes skleroznik.yaml and asks for a daemon restart — the
+// running process keeps pointers to its loaded config, nothing is hot-swapped.
+let settingsData = null;   // last GET /api/config payload (plus local form edits)
+let settingsTab = 'form';  // 'form' | 'yaml'
+
+async function openSettings() {
+  $('gearMenu').classList.remove('open');
+  let d;
+  try { d = await (await fetch('/api/config')).json(); }
+  catch (e) { toast(t('settings.failLoad', { e: e.message }), 'error'); return; }
+  const swap = () => { settingsData = d; settingsTab = 'form'; renderSettings(); };
+  // The settings page replaces the note view — guard unsaved editor text.
+  if (editorDirty && $('f_body')) {
+    showConfirm(t('settings.discard.title'), t('settings.discard.text'), swap);
+    return;
+  }
+  swap();
+}
+
+function setSettingsTab(tab) {
+  // Leaving the YAML tab: stash the edited text so it survives the re-render
+  // and comes back when the user returns.
+  if (settingsTab === 'yaml' && $('cfgRaw')) settingsData.raw_yaml = $('cfgRaw').value;
+  settingsTab = tab;
+  renderSettings();
+}
+
+function renderSettings() {
+  const d = settingsData;
+  if (!d) return;
+  const tabs =
+    '<div class="mode-toggle" style="margin:10px 0">' +
+      '<button class="' + (settingsTab === 'form' ? 'active' : '') + '" onclick="setSettingsTab(\'form\')">' + escapeHtml(t('settings.tab.form')) + '</button>' +
+      '<button class="' + (settingsTab === 'yaml' ? 'active' : '') + '" onclick="setSettingsTab(\'yaml\')">' + escapeHtml(t('settings.tab.yaml')) + '</button>' +
+    '</div>';
+  let body;
+  if (settingsTab === 'yaml') {
+    body = '<textarea id="cfgRaw" spellcheck="false" style="width:100%;min-height:420px;font-family:ui-monospace,monospace;font-size:12.5px;white-space:pre">' + escapeHtml(d.raw_yaml || '') + '</textarea>';
+  } else {
+    const formHint = '<div class="warn" style="margin-bottom:10px">' + escapeHtml(t('settings.formHint')) + '</div>';
+    const enc = d.encryption || { levels: [], lock_ttl_minutes: 15 };
+    const encLevels = enc.levels || []; // levels omitted in the YAML arrives as null
+    const encBoxes = (meta.sensitivities || []).map(s =>
+      '<label style="margin-right:14px"><input type="checkbox" class="cfg-enc" value="' + escapeHtml(s.name) + '"' + (encLevels.includes(s.name) ? ' checked' : '') + '> ' + escapeHtml(s.name) + '</label>').join('');
+    const patterns = (d.forbidden_patterns || []).map((p, i) =>
+      '<div class="cfg-pattern">' +
+        '<input id="cfgPat' + i + '" value="' + escapeHtml(p.pattern) + '" style="flex:2;font-family:ui-monospace,monospace" spellcheck="false">' +
+        '<input id="cfgMsg' + i + '" value="' + escapeHtml(p.message) + '" style="flex:3">' +
+        '<button class="danger" onclick="removePattern(' + i + ')" title="' + escapeHtml(t('settings.removePattern')) + '">' + t('settings.removePattern') + '</button>' +
+      '</div>').join('');
+    const scopeRows = Object.entries(d.scopes || {}).map(([name, sc]) =>
+      '<tr><td><b>' + escapeHtml(name) + '</b></td><td class="mono">' + escapeHtml(sc.path || '') + '</td></tr>').join('');
+    body =
+      formHint +
+      '<h4>' + escapeHtml(t('settings.encryption')) + '</h4>' +
+      '<div>' + encBoxes + '</div>' +
+      '<div style="margin-top:6px">' + escapeHtml(t('settings.lockTtl')) + ': <input id="cfgTtl" type="number" min="1" max="1440" value="' + (enc.lock_ttl_minutes || 15) + '" style="width:80px"></div>' +
+      '<h4>' + escapeHtml(t('settings.patterns')) + '</h4>' +
+      '<div id="cfgPatterns">' + patterns + '</div>' +
+      '<button onclick="addPattern()">' + escapeHtml(t('settings.addPattern')) + '</button>' +
+      '<h4>' + escapeHtml(t('settings.history')) + '</h4>' +
+      '<div>' + escapeHtml(t('settings.maxHistory')) + ': <input id="cfgDepth" type="number" min="1" max="1000" value="' + (d.max_history_depth || 30) + '" style="width:80px"></div>' +
+      '<label style="display:block;margin-top:6px"><input id="cfgReindex" type="checkbox"' + (d.auto_reindex_on_start ? ' checked' : '') + '> ' + escapeHtml(t('settings.autoReindex')) + '</label>' +
+      '<h4>' + escapeHtml(t('settings.readonly')) + '</h4>' +
+      '<table class="cfg-ro"><tr><td>' + escapeHtml(t('settings.storageRoot')) + '</td><td class="mono">' + escapeHtml(d.storage_root || '') + '</td></tr>' +
+      '<tr><td>index.db_path</td><td class="mono">' + escapeHtml(d.index_db_path || '') + '</td></tr>' + scopeRows + '</table>';
+  }
+  $('viewer').innerHTML =
+    '<div class="settings-page">' +
+      '<h3>⚙️ ' + escapeHtml(t('settings.title')) + '</h3>' +
+      '<div class="audit-ts mono" style="word-break:break-all">' + escapeHtml(d.path || '') + '</div>' +
+      tabs + body +
+      '<div class="btn-row"><button class="primary" onclick="saveSettings()">💾 ' + escapeHtml(t('settings.save')) + '</button></div>' +
+      '<div id="cfgBanner"></div>' +
+    '</div>';
+}
+
+// collectFormInto reads the current form fields back into settingsData — used
+// before structural re-renders (add/remove a pattern) and before saving, so
+// the user never loses what they typed.
+function collectFormInto(d) {
+  if (settingsTab !== 'form' || !d) return;
+  // Null-tolerant: a config without an encryption section or with zero
+  // forbidden_patterns arrives with null fields.
+  d.encryption = d.encryption || { levels: [], lock_ttl_minutes: 15 };
+  d.encryption.levels = [...document.querySelectorAll('.cfg-enc')].filter(cb => cb.checked).map(cb => cb.value);
+  if ($('cfgTtl')) d.encryption.lock_ttl_minutes = parseInt($('cfgTtl').value, 10) || 15;
+  d.forbidden_patterns = (d.forbidden_patterns || []).map((p, i) => ({
+    pattern: $('cfgPat' + i) ? $('cfgPat' + i).value : p.pattern,
+    message: $('cfgMsg' + i) ? $('cfgMsg' + i).value : p.message,
+  }));
+  d.max_history_depth = parseInt($('cfgDepth') && $('cfgDepth').value, 10) || 30;
+  if ($('cfgReindex')) d.auto_reindex_on_start = $('cfgReindex').checked;
+}
+
+function addPattern() {
+  collectFormInto(settingsData);
+  settingsData.forbidden_patterns.push({ pattern: '', message: '' });
+  renderSettings();
+}
+
+function removePattern(i) {
+  collectFormInto(settingsData);
+  settingsData.forbidden_patterns.splice(i, 1);
+  renderSettings();
+}
+
+async function saveSettings() {
+  collectFormInto(settingsData);
+  const payload = settingsTab === 'yaml'
+    ? { raw_yaml: $('cfgRaw').value }
+    : {
+        mode: 'form',
+        encryption: { levels: settingsData.encryption.levels, lock_ttl_minutes: settingsData.encryption.lock_ttl_minutes },
+        forbidden_patterns: settingsData.forbidden_patterns,
+        max_history_depth: settingsData.max_history_depth,
+        auto_reindex_on_start: settingsData.auto_reindex_on_start,
+      };
+  let res;
+  try { res = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); }
+  catch (e) { toast(t('settings.fail', { e: e.message }), 'error'); return; }
+  if (!res.ok) { toast(t('settings.fail', { e: await res.text() }), 'error'); return; }
+  toast(t('settings.saved'), 'ok');
+  // Reload the saved state from the server so the YAML tab reflects the file
+  // on disk (and form re-renders start from what was actually saved).
+  try { settingsData = await (await fetch('/api/config')).json(); } catch (e) { /* keep local state */ }
+  renderSettings();
+  $('cfgBanner').innerHTML =
+    '<div class="warn" style="margin-top:10px">' + escapeHtml(t('settings.restart')) +
+    (((settingsData.encryption || {}).levels || []).length ? '<br>' + escapeHtml(t('settings.encryptHint')) : '') +
+    '</div>';
+}
+
 function openChangePassword() {
   $('gearMenu').classList.remove('open');
   $('infoTitle').textContent = t('cp.title');
@@ -1699,9 +1884,10 @@ function openEditor(note, preset) {
     showConfirm(t('dirty.title'), t('dirty.text'), () => { editorDirty = false; openEditor(note, preset); });
     return;
   }
+  const chosenScope = (preset && preset.scope) || meta.default_scope || Object.keys(meta.scopes || {})[0] || '';
   const n = note || {
-    id: '', title: '', scope: (preset && preset.scope) || 'recipes', project: (preset && preset.project) || '',
-    sensitivity: (meta.scopes[(preset && preset.scope) || 'recipes'] || {}).default_sensitivity || 'internal',
+    id: '', title: '', scope: chosenScope, project: (preset && preset.project) || '',
+    sensitivity: (meta.scopes[chosenScope] || {}).default_sensitivity || 'internal',
     status: 'draft', tags: [], aliases: [], body: '', llm_access: false, supersedes: [],
   };
   const scopeOpts = Object.keys(meta.scopes || {}).map(k =>

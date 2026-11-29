@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"skleroznik/internal/config"
 	"skleroznik/internal/domain"
 	"skleroznik/internal/index"
 	"skleroznik/internal/lock"
@@ -17,6 +19,8 @@ import (
 	"skleroznik/internal/testutil"
 	"skleroznik/internal/vault"
 	"skleroznik/internal/verifier"
+
+	"gopkg.in/yaml.v3"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -1049,5 +1053,181 @@ func TestAuditRotationAndSearchSpam(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"action":"delete","actor":"mcp","client":"zcode","note_id":"spam-note"`) {
 		t.Fatal("agent delete must be logged with note_id and client")
+	}
+}
+
+// TestConfigEndpoints covers the web config editor API: GET returns the file
+// path plus raw and structured views; POST saves a valid patch atomically and
+// rejects invalid YAML / invalid regex with 400 without touching the file.
+func TestConfigEndpoints(t *testing.T) {
+	t.Setenv("SKLEROZNIK_CACHE_DIR", t.TempDir())
+	s := newTestServer(t)
+
+	// Give the in-memory config a real file on disk to save into.
+	path := filepath.Join(t.TempDir(), "skleroznik.yaml")
+	raw, err := yaml.Marshal(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.SourcePath = path
+
+	type cfgResp struct {
+		Path               string `json:"path"`
+		RawYAML            string `json:"raw_yaml"`
+		MaxHistoryDepth    int    `json:"max_history_depth"`
+		AutoReindexOnStart bool   `json:"auto_reindex_on_start"`
+		StorageRoot        string `json:"storage_root"`
+		ForbiddenPatterns  []struct {
+			Pattern string `json:"pattern"`
+			Message string `json:"message"`
+		} `json:"forbidden_patterns"`
+	}
+	got := decode[cfgResp](t, request(t, s, "GET", "/api/config", "", 200))
+	if got.Path != path || got.RawYAML == "" || got.MaxHistoryDepth <= 0 || got.StorageRoot == "" {
+		t.Fatalf("GET /api/config: %+v", got)
+	}
+
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Valid form patch: saved, file updated, restart required.
+	depth := 77
+	payload, _ := json.Marshal(map[string]any{"mode": "form", "max_history_depth": depth, "auto_reindex_on_start": false})
+	saved := decode[map[string]any](t, request(t, s, "POST", "/api/config", string(payload), 200))
+	if saved["saved"] != true || saved["restart_required"] != true {
+		t.Fatalf("save response: %v", saved)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(after), "max_history_depth: 77") {
+		t.Fatalf("patch not saved: %s", after)
+	}
+
+	// Invalid YAML: 400, file untouched.
+	request(t, s, "POST", "/api/config", `{"raw_yaml":"storage: [broken"}`, 400)
+	if b, _ := os.ReadFile(path); string(b) != string(after) {
+		t.Fatal("failed save must not corrupt the file")
+	}
+
+	// Invalid regex in forbidden_patterns: 400, file untouched.
+	bad, _ := json.Marshal(map[string]any{
+		"mode": "form",
+		"forbidden_patterns": []map[string]string{
+			{"pattern": "(?i)[unclosed", "message": "oops"},
+		},
+	})
+	request(t, s, "POST", "/api/config", string(bad), 400)
+	if b, _ := os.ReadFile(path); string(b) != string(after) {
+		t.Fatal("failed save must not corrupt the file")
+	}
+
+	// Valid full YAML replacement round-trips through validation; comments
+	// in the raw text survive (the text is written back as-is).
+	full := string(before) + "\n# edited via the UI\n"
+	request(t, s, "POST", "/api/config", `{"raw_yaml":`+strconv.Quote(full)+`}`, 200)
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "# edited via the UI") {
+		t.Fatal("raw yaml not saved")
+	}
+
+	// A blank forbidden pattern would compile — and match every text,
+	// blocking promotion of every note forever. Must be rejected.
+	blank, _ := json.Marshal(map[string]any{
+		"mode": "form",
+		"forbidden_patterns": []map[string]string{
+			{"pattern": "  ", "message": "blank"},
+		},
+	})
+	request(t, s, "POST", "/api/config", string(blank), 400)
+
+	// A form save must not expand ~/ paths: the file keeps its relative
+	// notation, so the YAML tab and the file stay in sync.
+	if err := os.WriteFile(path, []byte("storage:\n  root: \"~/agents-kb\"\n  max_history_depth: 30\nindex:\n  db_path: \"~/cache/sklr.db\"\n  auto_reindex_on_start: true\nsensitivities:\n  - {name: public, weight: 1}\n  - {name: internal, weight: 2}\n  - {name: confidential, weight: 3}\n  - {name: restricted, weight: 4}\nscopes:\n  recipes:\n    path: 02_recipes\n    default_sensitivity: internal\n    allowed_sensitivities: [public, internal, confidential]\n    allow_projects: true\nschema:\n  allowed_statuses: [draft, verified, deprecated]\nverifier:\n  forbidden_patterns:\n    - {pattern: \"(?i)xxx\", message: m}\nencryption:\n  levels: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tilde, _ := json.Marshal(map[string]any{"mode": "form", "max_history_depth": 44})
+	request(t, s, "POST", "/api/config", string(tilde), 200)
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "~/agents-kb") || !strings.Contains(string(b), "max_history_depth: 44") {
+		t.Fatalf("form save must keep ~ paths and patch only form fields:\n%s", b)
+	}
+
+	// Removing every forbidden pattern saves a valid empty list (not a null
+	// that would vanish on the next patch).
+	if err := os.WriteFile(path, []byte("storage:\n  root: \"~/agents-kb\"\nindex:\n  db_path: \"~/cache/sklr.db\"\nscopes:\n  recipes:\n    path: 02_recipes\n    default_sensitivity: internal\n    allowed_sensitivities: [public, internal]\nverifier:\n  forbidden_patterns:\n    - {pattern: \"(?i)xxx\", message: m}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	empty, _ := json.Marshal(map[string]any{"mode": "form", "forbidden_patterns": []map[string]string{}})
+	request(t, s, "POST", "/api/config", string(empty), 200)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "forbidden_patterns: []") || strings.Contains(string(b), "(?i)xxx") {
+		t.Fatalf("empty forbidden_patterns must be saved as []:\n%s", b)
+	}
+	if _, err := config.ParseBytes(b); err != nil {
+		t.Fatalf("saved config with empty patterns must load: %v", err)
+	}
+}
+
+// TestCustomScopeServer runs the whole surface against a config whose scopes
+// have nothing in common with the historical system/recipes/projects/restricted
+// set: /api/meta advertises default_scope, an MCP add without a scope lands in
+// the default scope, and tools/list describes the real scope keys.
+func TestCustomScopeServer(t *testing.T) {
+	t.Setenv("SKLEROZNIK_CACHE_DIR", t.TempDir())
+	s := newTestServer(t)
+	s.cfg.Scopes = map[string]config.ScopeConfig{
+		"work": {
+			Path:                 "20_work",
+			DefaultSensitivity:   "internal",
+			AllowedSensitivities: []string{"public", "internal"},
+			AllowProjects:        true,
+		},
+		"notes": {
+			Path:                 "10_notes",
+			DefaultSensitivity:   "internal",
+			AllowedSensitivities: []string{"public", "internal"},
+		},
+	}
+	// Revalidate so the private sensitivity-weights cache matches the swapped scopes.
+	if err := s.cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	meta := decode[map[string]any](t, request(t, s, "GET", "/api/meta", "", 200))
+	if meta["default_scope"] != "notes" {
+		t.Fatalf("default_scope: %v", meta["default_scope"])
+	}
+	if _, ok := meta["scopes"].(map[string]any)["work"]; !ok {
+		t.Fatalf("custom scopes missing from meta: %v", meta["scopes"])
+	}
+
+	isErr, text := mcpCallWithClient(t, s, 1, "skleroznik_add", map[string]any{
+		"title": "Заметка без scope", "body": "Коротко: попала в default_scope.",
+	}, "")
+	if isErr {
+		t.Fatalf("mcp add: %s", text)
+	}
+	note, err := s.store.GetByID("zametka-bez-scope")
+	if err != nil {
+		t.Fatalf("note not found: %v", err)
+	}
+	if note.Scope != "notes" {
+		t.Fatalf("scope = %q, want notes (the config has no recipes)", note.Scope)
+	}
+
+	raw := request(t, s, "POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, 200).Body.String()
+	if !strings.Contains(raw, "notes, work") {
+		t.Fatal("tools/list must advertise the real scope keys from the config")
+	}
+	if strings.Contains(raw, "system, recipes, projects") {
+		t.Fatal("tools/list must not hardcode the historical scope set")
 	}
 }

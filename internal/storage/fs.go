@@ -122,7 +122,7 @@ func (s *FileStore) ValidateNote(n *domain.Note) error {
 		n.Status = "draft"
 	}
 	if !s.cfg.IsAllowedStatus(n.Status) {
-		return fmt.Errorf("invalid status %q (allowed: %v)", n.Status, s.cfg.Schema.AllowedStatuses)
+		return fmt.Errorf("invalid status %q (allowed: %v)", n.Status, config.AllowedStatuses())
 	}
 	if n.CreatedAt == "" {
 		n.CreatedAt = time.Now().Format("2006-01-02")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,8 @@ func TestEnvelopeKeyPairAndSeal(t *testing.T) {
 		t.Fatalf("pub key: %d bytes", len(pub))
 	}
 	// Files exist with sane permissions.
-	if info, err := os.Stat(filepath.Join(dir, privFile)); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(filepath.Join(dir, privFile)); err != nil ||
+		(runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) { // POSIX perms only
 		t.Fatalf("vault.key.enc must be 0600: %v", err)
 	}
 

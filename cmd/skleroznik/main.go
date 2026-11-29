@@ -50,6 +50,13 @@ func main() {
 		return
 	}
 
+	// First run on a fresh machine: write the embedded default config so the
+	// daemon starts out of the box, no manual copying required.
+	if created, err := config.EnsureDefaultConfig(); err != nil {
+		fatalf("ошибка автосоздания конфигурации: %v", err)
+	} else if created {
+		fmt.Println("📝 Создан дефолтный skleroznik.yaml (см. ~/.agents/knowledge)")
+	}
 	cfg, err := config.Load("")
 	if err != nil {
 		fatalf("ошибка загрузки конфигурации: %v", err)
@@ -76,12 +83,12 @@ func printUsage() {
 
 Примеры:
   sklr daemon
-  sklr mcp  # прописать в MCP-клиент как: command=/home/ver/.local/bin/sklr, args=["mcp"]`)
+  sklr mcp  # прописать в MCP-клиент как: command=<путь к sklr>, args=["mcp"]`)
 }
 
 func runDaemon(cfg *config.Config) {
 	addr := flag.NewFlagSet("daemon", flag.ExitOnError)
-	listen := addr.String("addr", "127.0.0.1:7860", "Адрес web-UI и HTTP-MCP")
+	listen := addr.String("addr", config.DefaultListenAddr, "Адрес web-UI и HTTP-MCP")
 	_ = addr.Parse(os.Args[2:])
 
 	store := storage.NewFileStore(cfg)
@@ -144,7 +151,7 @@ func runDaemon(cfg *config.Config) {
 func runMCPProxy() {
 	target := os.Getenv("SKLEROZNIK_DAEMON_URL")
 	if target == "" {
-		target = "http://127.0.0.1:7860"
+		target = config.DefaultDaemonURL
 	}
 	target = strings.TrimRight(target, "/")
 	client := &http.Client{Timeout: 30 * time.Second}

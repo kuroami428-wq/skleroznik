@@ -16,6 +16,14 @@ func Config(t testing.TB) *config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The verifier fixture must not depend on the shipped template (the
+	// out-of-the-box default is deliberately distro-neutral): the patterns the
+	// tests assert on are pinned here.
+	cfg.Verifier.ForbiddenPatterns = []config.ForbiddenPattern{
+		{Pattern: `(?i)\bapt(-get)?\s+(install|update|upgrade|remove)\b`, Message: "Обнаружена команда apt/apt-get"},
+		{Pattern: `(?i)\brm\s+(-rf|-fr)\s+/($|\s|\*|;)`, Message: "Обнаружена потенциально разрушительная команда rm -rf /"},
+		{Pattern: `(?i)(BEGIN\s+((RSA|OPENSSH|EC|PGP|ENCRYPTED)\s+)?PRIVATE\s+KEY|ghp_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,})`, Message: "Обнаружен приватный ключ или API-токен"},
+	}
 	base := t.TempDir()
 	cfg.Storage.Root = filepath.Join(base, "knowledge")
 	cfg.Storage.HistoryDir = filepath.Join(cfg.Storage.Root, ".history")

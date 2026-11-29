@@ -1,0 +1,57 @@
+version: "1"
+
+storage:
+  root: "~/.agents/knowledge"
+  history_dir: "~/.agents/knowledge/.history"
+  max_history_depth: 30
+
+index:
+  db_path: "~/.cache/skleroznik/index.db"
+  auto_reindex_on_start: true
+
+# Уровни допуска встроены в модель данных и не настраиваются:
+# public(1) < internal(2) < confidential(3) < restricted(4).
+# Секции sensitivities: и schema: из старых конфигов игнорируются — их можно удалить.
+
+scopes:
+  system:
+    path: "01_system"
+    description: "Настройки ОС, пакеты, ядро, сеть, службы, инструменты"
+    default_sensitivity: "internal"
+    allowed_sensitivities: ["public", "internal"]
+    allow_projects: false
+
+  recipes:
+    path: "02_recipes"
+    description: "Проверенные решения проблем, граблей, багов и фиксов"
+    default_sensitivity: "internal"
+    allowed_sensitivities: ["public", "internal", "confidential"]
+    allow_projects: true
+
+  projects:
+    path: "03_projects"
+    description: "Заметки, архитектура и документация конкретных проектов (по подпапкам)"
+    default_sensitivity: "confidential"
+    allowed_sensitivities: ["public", "internal", "confidential", "restricted"]
+    allow_projects: true
+
+  restricted:
+    path: "04_restricted"
+    description: "Строго защищенные заметки, закрытые стенды и специфичные конфигурации"
+    default_sensitivity: "restricted"
+    allowed_sensitivities: ["restricted"]
+    allow_projects: true
+
+verifier:
+  forbidden_patterns:
+    - pattern: "(?i)\\brm\\s+(-rf|-fr)\\s+/($|\\s|\\*|;)"
+      message: "Обнаружена потенциально разрушительная команда rm -rf /"
+    - pattern: "(?i)(BEGIN\\s+((RSA|OPENSSH|EC|PGP|ENCRYPTED)\\s+)?PRIVATE\\s+KEY|ghp_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,})"
+      message: "Обнаружен приватный ключ или API-токен в открытом виде"
+
+
+encryption:
+  # levels: ["restricted", "confidential"]  # тела каких уровней шифровать на диске
+  # lock_ttl_minutes: 15                    # срок жизни сессии разлочки (веб-UI, замок 🔒)
+  levels: []
+  lock_ttl_minutes: 15

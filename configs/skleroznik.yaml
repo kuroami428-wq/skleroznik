@@ -9,24 +9,14 @@ index:
   db_path: "~/.cache/skleroznik/index.db"
   auto_reindex_on_start: true
 
-sensitivities:
-  - name: "public"
-    weight: 1
-    description: "Общедоступные сниппеты, мануалы, открытые рецепты"
-  - name: "internal"
-    weight: 2
-    description: "Внутренние настройки локальной системы, окружение, рабочие заметки"
-  - name: "confidential"
-    weight: 3
-    description: "Контекст и бизнес-логика конкретных проектов"
-  - name: "restricted"
-    weight: 4
-    description: "Особо чувствительные данные (требуют явного уровня допуска)"
+# Уровни допуска встроены в модель данных и не настраиваются:
+# public(1) < internal(2) < confidential(3) < restricted(4).
+# Секции sensitivities: и schema: из старых конфигов игнорируются — их можно удалить.
 
 scopes:
   system:
     path: "01_system"
-    description: "Настройки ОС Fedora, пакеты DNF/RPM, ядро, сеть, службы, инструменты"
+    description: "Настройки ОС, пакеты, ядро, сеть, службы, инструменты"
     default_sensitivity: "internal"
     allowed_sensitivities: ["public", "internal"]
     allow_projects: false
@@ -52,23 +42,8 @@ scopes:
     allowed_sensitivities: ["restricted"]
     allow_projects: true
 
-schema:
-  required_fields:
-    - id
-    - title
-    - scope
-    - sensitivity
-    - status
-    - created_at
-  allowed_statuses:
-    - draft
-    - verified
-    - deprecated
-
 verifier:
   forbidden_patterns:
-    - pattern: "(?i)\\bapt(-get)?\\s+(install|update|upgrade|remove)\\b"
-      message: "Обнаружена команда apt/apt-get в окружении Fedora Linux (используйте dnf/rpm)"
     - pattern: "(?i)\\brm\\s+(-rf|-fr)\\s+/($|\\s|\\*|;)"
       message: "Обнаружена потенциально разрушительная команда rm -rf /"
     - pattern: "(?i)(BEGIN\\s+((RSA|OPENSSH|EC|PGP|ENCRYPTED)\\s+)?PRIVATE\\s+KEY|ghp_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,})"

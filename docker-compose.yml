@@ -1,0 +1,58 @@
+services:
+  skleroznik:
+    build: .
+    image: skleroznik:latest
+    container_name: skleroznik
+    restart: unless-stopped
+
+    # Runs as the image's non-root user sklr (1000:1000). When bind-mounting
+    # your own host directories, override with your UID/GID via .env or `env`
+    # (`UID` is a readonly shell variable in bash and is not exported by default):
+    #   env UID=$(id -u) GID=$(id -g) docker compose up -d
+    user: "${UID:-1000}:${GID:-1000}"
+
+    # STRICTLY localhost: the knowledge base has no auth and must never be
+    # reachable from the LAN. The browser Host header (localhost:<port> /
+    # 127.0.0.1:<port>) is accepted by the daemon's localOnly middleware.
+    # The host side is overridable without editing this file (e.g. when a
+    # native daemon already occupies 7860):
+    #   SKLR_PORT=7865 docker compose up -d
+    # Inside the container the daemon still listens on 7860.
+    ports:
+      - "127.0.0.1:${SKLR_PORT:-7860}:7860"
+
+    environment:
+      # No SKLEROZNIK_CONFIG here on purpose: the daemon auto-creates the
+      # default skleroznik.yaml on first run only when no explicit path is
+      # set (an explicitly set but missing path is treated as a typo and
+      # fails the boot). Everything below resolves via HOME=/home/sklr.
+      TZ: "${TZ:-UTC}"
+
+    volumes:
+      # Notes + skleroznik.yaml + .history/ + .vault/ — the primary data.
+      - skleroznik_knowledge:/home/sklr/.agents/knowledge
+      # SQLite FTS5 index (index.db_path from the config: ~/.cache/skleroznik).
+      - skleroznik_cache:/home/sklr/.cache/skleroznik
+      # audit.jsonl (SKLEROZNIK_STATE_DIR-style state directory).
+      - skleroznik_state:/home/sklr/.local/state/skleroznik
+
+    # --- Use your existing notes from the host instead of named volumes ---
+    # Bind-mount your real knowledge directory (it already contains
+    # skleroznik.yaml, so no auto-creation happens) and keep the index/audit
+    # on the host too. Keep `user:` in sync with your host UID/GID.
+    # volumes:
+    #   - ~/.agents/knowledge:/home/sklr/.agents/knowledge
+    #   - ~/.cache/skleroznik:/home/sklr/.cache/skleroznik
+    #   - ~/.local/state/skleroznik:/home/sklr/.local/state/skleroznik
+
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7860/api/meta"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  skleroznik_knowledge:
+  skleroznik_cache:
+  skleroznik_state:
