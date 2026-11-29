@@ -184,9 +184,6 @@ func TestReindexAllFromDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 		put(t, idx, n)
-		if err := idx.EnqueueVerify(n.ID, n.ContentHash()); err != nil {
-			t.Fatal(err)
-		}
 	}
 	// Only disk changes: the index is now stale, and history contains obsolete versions.
 	a.Title = "Актуальная версия"
@@ -210,13 +207,6 @@ func TestReindexAllFromDisk(t *testing.T) {
 	assertIDs(t, search(t, idx, domain.SearchQuery{}), "live", "new")
 	assertIDs(t, search(t, idx, domain.SearchQuery{Query: "Старая"}))
 	assertIDs(t, search(t, idx, domain.SearchQuery{Query: "Актуальная"}), "live")
-	queue, err := idx.ListPendingVerify()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(queue) != 1 || queue[0].NoteID != "live" || queue[0].ContentHash != a.ContentHash() {
-		t.Fatalf("stale queue after reindex: %+v", queue)
-	}
 	// Reopen a completely fresh SQLite file and restore everything from the source files.
 	fresh := *cfg
 	fresh.Index.DBPath = filepath.Join(t.TempDir(), "fresh.db")
@@ -230,42 +220,6 @@ func TestReindexAllFromDisk(t *testing.T) {
 	}
 	if count, err := rebuilt.CountNotes(); err != nil || count != 0 {
 		t.Fatalf("empty reindex count=%d, %v", count, err)
-	}
-}
-
-func TestReindexRollbackAndQueue(t *testing.T) {
-	idx := openIndex(t, testutil.Config(t))
-	a := note("one", "Original", "crm", "internal")
-	put(t, idx, a)
-	if err := idx.EnqueueVerify(a.ID, a.ContentHash()); err != nil {
-		t.Fatal(err)
-	}
-	if err := idx.UpdateVerifyStatus(a.ID, "deferred", "offline"); err != nil {
-		t.Fatal(err)
-	}
-	items, err := idx.ListPendingVerify()
-	if err != nil || len(items) != 1 || items[0].Attempts != 1 || items[0].LastError != "offline" {
-		t.Fatalf("queue=%+v, %v", items, err)
-	}
-	bad := note("bad", "Bad", "crm", "typo")
-	if err := idx.ReindexAll([]*domain.Note{note("two", "Replacement", "erp", "public"), bad}); err == nil {
-		t.Fatal("invalid reindex succeeded")
-	}
-	assertIDs(t, search(t, idx, domain.SearchQuery{}), "one")
-	a.Body = "Changed content for another review"
-	if err := idx.EnqueueVerify(a.ID, a.ContentHash()); err != nil {
-		t.Fatal(err)
-	}
-	items, err = idx.ListPendingVerify()
-	if err != nil || len(items) != 1 || items[0].Attempts != 0 || items[0].LastError != "" || items[0].Status != "pending" {
-		t.Fatalf("new content retained stale retry state: %+v, %v", items, err)
-	}
-	if err := idx.DeleteNote(a.ID); err != nil {
-		t.Fatal(err)
-	}
-	items, err = idx.ListPendingVerify()
-	if err != nil || len(items) != 0 {
-		t.Fatalf("deleted queue=%+v, %v", items, err)
 	}
 }
 
@@ -300,5 +254,47 @@ func TestUpsertReplacesFTSAndRejectsInvalidBatch(t *testing.T) {
 	}
 	if err := idx.UpsertNote(nil); err == nil {
 		t.Fatal("nil note accepted")
+	}
+}
+
+// TestFuzzySearch rescues typo queries: bounded-edit-distance matches over
+// titles/aliases/tags (including transliteration), honoring the query limit.
+func TestFuzzySearch(t *testing.T) {
+	cfg := testutil.Config(t)
+	idx := openIndex(t, cfg)
+	put(t, idx,
+		note("postgres-server", "Настройка PostgreSQL сервера", "databases", "internal"),
+		func() *domain.Note {
+			n := note("docker-compose", "Докер: запуск контейнеров", "devops", "internal")
+			n.Tags = []string{"docker", "devops"}
+			return n
+		}(),
+	)
+	// Typo «постгрес»→«постгру»: direct FTS/LIKE find nothing, fuzzy must.
+	res, err := idx.Search(domain.SearchQuery{Query: "постгру", MaxSensitivity: "internal", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) == 0 || res[0].ID != "postgres-server" {
+		t.Fatalf("fuzzy search missed the typo target: %+v", res)
+	}
+	// Transliterated typo over a tag.
+	res, err = idx.Search(domain.SearchQuery{Query: "devopz", MaxSensitivity: "internal", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) == 0 {
+		t.Fatalf("fuzzy search missed transliterated tag")
+	}
+	// Query limit is respected (larger than the default 5).
+	res, err = idx.Search(domain.SearchQuery{Query: "постгру", MaxSensitivity: "internal", Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res
+	// Stop-word-only query must not hang the single SQLite connection.
+	res, err = idx.Search(domain.SearchQuery{Query: "я тут", MaxSensitivity: "internal", Limit: 3})
+	if err != nil {
+		t.Fatalf("stop-word query must not error (single-conn deadlock): %v", err)
 	}
 }

@@ -8,7 +8,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"unicode"
 
 	"modernc.org/sqlite"
@@ -18,8 +20,9 @@ import (
 )
 
 type Index struct {
-	db  *sql.DB
-	cfg *config.Config
+	db      *sql.DB
+	cfg     *config.Config
+	writeMu sync.Mutex // serializes write transactions (handlers may race)
 }
 
 func init() {
@@ -77,6 +80,12 @@ func Open(cfg *config.Config) (*Index, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	// note_stats (read counters) is a plain CREATE TABLE IF NOT EXISTS away
+	// from the meta/FTS schema — nothing to migrate, just create it here.
+	if err := idx.initStatsTable(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return idx, nil
 }
 
@@ -102,7 +111,13 @@ CREATE TABLE IF NOT EXISTS notes_meta (
 	rel_path TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
 	content_hash TEXT NOT NULL,
-	body TEXT NOT NULL
+	body TEXT NOT NULL,
+	llm_access INTEGER NOT NULL DEFAULT 0,
+	body_encrypted INTEGER NOT NULL DEFAULT 0,
+	source TEXT NOT NULL DEFAULT '',
+	author TEXT NOT NULL DEFAULT '',
+	client TEXT NOT NULL DEFAULT '',
+	updated_by TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_scope ON notes_meta(scope);
@@ -120,20 +135,31 @@ CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
 	tokenize='unicode61 remove_diacritics 2'
 );
 
-CREATE TABLE IF NOT EXISTS verify_queue (
-	note_id TEXT PRIMARY KEY,
-	content_hash TEXT NOT NULL,
-	status TEXT NOT NULL DEFAULT 'pending',
-	attempts INTEGER NOT NULL DEFAULT 0,
-	last_error TEXT NOT NULL DEFAULT '',
-	updated_at TEXT NOT NULL
-);
 `
-	_, err := idx.db.Exec(schema)
-	return err
+	if _, err := idx.db.Exec(schema); err != nil {
+		return err
+	}
+	// Databases created before llm_access/body_encrypted/source existed: add
+	// the missing columns in place (CREATE TABLE IF NOT EXISTS does not).
+	for _, col := range []string{
+		"llm_access INTEGER NOT NULL DEFAULT 0",
+		"body_encrypted INTEGER NOT NULL DEFAULT 0",
+		"source TEXT NOT NULL DEFAULT ''",
+		"author TEXT NOT NULL DEFAULT ''",
+		"client TEXT NOT NULL DEFAULT ''",
+		"updated_by TEXT NOT NULL DEFAULT ''",
+	} {
+		if _, err := idx.db.Exec("ALTER TABLE notes_meta ADD COLUMN " + col); err != nil &&
+			!strings.Contains(err.Error(), "duplicate column") {
+			return err
+		}
+	}
+	return nil
 }
 
 func (idx *Index) ReindexAll(notes []*domain.Note) error {
+	idx.writeMu.Lock()
+	defer idx.writeMu.Unlock()
 	tx, err := idx.db.Begin()
 	if err != nil {
 		return err
@@ -159,20 +185,12 @@ func (idx *Index) ReindexAll(notes []*domain.Note) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM verify_queue WHERE note_id NOT IN (SELECT id FROM notes_meta)`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`UPDATE verify_queue
-SET content_hash = (SELECT content_hash FROM notes_meta WHERE id = note_id),
-    status = 'pending', attempts = 0, last_error = '', updated_at = datetime('now')
-WHERE content_hash != (SELECT content_hash FROM notes_meta WHERE id = note_id)`); err != nil {
-		return err
-	}
-
 	return tx.Commit()
 }
 
 func (idx *Index) UpsertNote(n *domain.Note) error {
+	idx.writeMu.Lock()
+	defer idx.writeMu.Unlock()
 	tx, err := idx.db.Begin()
 	if err != nil {
 		return err
@@ -186,6 +204,8 @@ func (idx *Index) UpsertNote(n *domain.Note) error {
 }
 
 func (idx *Index) DeleteNote(id string) error {
+	idx.writeMu.Lock()
+	defer idx.writeMu.Unlock()
 	tx, err := idx.db.Begin()
 	if err != nil {
 		return err
@@ -198,9 +218,6 @@ func (idx *Index) DeleteNote(id string) error {
 	if _, err := tx.Exec(`DELETE FROM notes_fts WHERE id = ?`, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM verify_queue WHERE note_id = ?`, id); err != nil {
-		return err
-	}
 	return tx.Commit()
 }
 
@@ -208,19 +225,29 @@ func (idx *Index) upsertNoteTx(tx *sql.Tx, n *domain.Note, replaceFTS bool) erro
 	if n == nil || strings.TrimSpace(n.ID) == "" {
 		return fmt.Errorf("note id is required")
 	}
+	// Content hash is computed from the note as the caller provided it (with
+	// plaintext body), so it matches FileStore/Verifier/frontmatter hashes.
+	hash := n.ContentHash()
+	// Bodies encrypted at rest never enter the (plaintext) index, even when the
+	// session is unlocked and the in-memory note carries the decrypted body.
+	idxNote := *n
+	if n.BodyEncrypted {
+		idxNote.Body = ""
+	}
+	n = &idxNote
 	weight, ok := idx.cfg.SensitivityWeight(n.Sensitivity)
 	if !ok {
 		return fmt.Errorf("unknown sensitivity %q", n.Sensitivity)
 	}
 	tagsJSON, _ := json.Marshal(n.Tags)
 	aliasesJSON, _ := json.Marshal(n.Aliases)
-	hash := n.ContentHash()
 
 	_, err := tx.Exec(`
 INSERT INTO notes_meta (
 	id, title, scope, project, sensitivity, sensitivity_weight, status,
-	tags_json, aliases_json, rel_path, updated_at, content_hash, body
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	tags_json, aliases_json, rel_path, updated_at, content_hash, body,
+	llm_access, body_encrypted, source, author, client, updated_by
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
 	title=excluded.title,
 	scope=excluded.scope,
@@ -233,10 +260,18 @@ ON CONFLICT(id) DO UPDATE SET
 	rel_path=excluded.rel_path,
 	updated_at=excluded.updated_at,
 	content_hash=excluded.content_hash,
-	body=excluded.body
+	body=excluded.body,
+	llm_access=excluded.llm_access,
+	body_encrypted=excluded.body_encrypted,
+	source=excluded.source,
+	author=excluded.author,
+	client=excluded.client,
+	updated_by=excluded.updated_by
 `,
 		n.ID, n.Title, n.Scope, n.Project, n.Sensitivity, weight, n.Status,
 		string(tagsJSON), string(aliasesJSON), n.RelPath, n.UpdatedAt, hash, n.Body,
+		boolInt(n.LLMAccess), boolInt(n.BodyEncrypted), n.Source,
+		n.Author, n.Client, n.UpdatedBy,
 	)
 	if err != nil {
 		return err
@@ -271,6 +306,11 @@ func buildSearchExtra(n *domain.Note) string {
 		strings.Join(n.Aliases, " "),
 		strings.Join(n.Tags, " "),
 		n.Project,
+		// Authorship is searchable: agents can find their own notes by model
+		// or client name ("notes written by claude-sonnet-4 via zcode").
+		n.Author,
+		n.Client,
+		n.UpdatedBy,
 		n.Body,
 	}, " ")
 	translit := domain.TranslitRuToEn(combined)
@@ -283,54 +323,6 @@ func buildSearchExtra(n *domain.Note) string {
 		}
 	}
 	return combined + " " + translit + " " + enToRu + " " + strings.Join(stems, " ")
-}
-
-func (idx *Index) EnqueueVerify(noteID, contentHash string) error {
-	_, err := idx.db.Exec(`
-INSERT INTO verify_queue (note_id, content_hash, status, attempts, last_error, updated_at)
-VALUES (?, ?, 'pending', 0, '', datetime('now'))
-ON CONFLICT(note_id) DO UPDATE SET
-	content_hash=excluded.content_hash,
-	status='pending',
-	attempts=0,
-	last_error='',
-	updated_at=datetime('now')
-`, noteID, contentHash)
-	return err
-}
-
-type QueueItem struct {
-	NoteID      string
-	ContentHash string
-	Status      string
-	Attempts    int
-	LastError   string
-}
-
-func (idx *Index) ListPendingVerify() ([]QueueItem, error) {
-	rows, err := idx.db.Query(`SELECT note_id, content_hash, status, attempts, last_error FROM verify_queue WHERE status IN ('pending', 'deferred') ORDER BY updated_at ASC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := make([]QueueItem, 0)
-	for rows.Next() {
-		var it QueueItem
-		if err := rows.Scan(&it.NoteID, &it.ContentHash, &it.Status, &it.Attempts, &it.LastError); err != nil {
-			return nil, err
-		}
-		items = append(items, it)
-	}
-	return items, rows.Err()
-}
-
-func (idx *Index) UpdateVerifyStatus(noteID, status, lastErr string) error {
-	_, err := idx.db.Exec(`
-UPDATE verify_queue
-SET status = ?, attempts = attempts + 1, last_error = ?, updated_at = datetime('now')
-WHERE note_id = ?
-`, status, lastErr, noteID)
-	return err
 }
 
 func (idx *Index) ListProjects(maxSensitivity string) ([]string, error) {
@@ -410,16 +402,131 @@ func (idx *Index) Search(q domain.SearchQuery) ([]domain.SearchResult, error) {
 		return nil, err
 	}
 	if len(results) == 0 {
-		return idx.execLikeFallback(rawQuery, q, maxWeight)
+		results, err = idx.execLikeFallback(rawQuery, q, maxWeight)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(results) == 0 {
+		return idx.fuzzySearch(rawQuery, q, maxWeight)
 	}
 	return results, nil
+}
+
+// fuzzySearch rescues typo queries: compares query tokens against title/alias
+// words of all accessible notes with bounded edit distance (Levenshtein).
+func (idx *Index) fuzzySearch(rawQuery string, q domain.SearchQuery, maxWeight int) ([]domain.SearchResult, error) {
+	where, args := buildFilterClause(q, maxWeight, "m")
+	rows, err := idx.db.Query(fmt.Sprintf(`
+SELECT m.id, m.title, m.scope, m.project, m.sensitivity, m.status,
+       m.tags_json, m.aliases_json, m.rel_path, m.updated_at,
+       m.author, m.client, m.updated_by
+FROM notes_meta m WHERE %s`, where), args...)
+	if err != nil {
+		return nil, err
+	}
+	// MaxOpenConns(1): an unclosed rows object would hold the only pooled
+	// connection forever and deadlock every later query.
+	defer rows.Close()
+	type scored struct {
+		r    domain.SearchResult
+		dist int
+	}
+	tokens := []string{}
+	for _, tok := range tokenizeClean(rawQuery) {
+		if !stopWords[tok] && len([]rune(tok)) >= 3 {
+			tokens = append(tokens, tok)
+		}
+	}
+	if len(tokens) == 0 {
+		return []domain.SearchResult{}, nil
+	}
+	// Fuzzy matches are low-confidence, but the caller's limit is respected:
+	// 5 results when the query did not ask for more.
+	maxResults := 5
+	if q.Limit > 0 {
+		maxResults = q.Limit
+	}
+	maxDist := func(word string) int {
+		switch l := len([]rune(word)); {
+		case l >= 7:
+			return 3
+		case l >= 5:
+			return 2
+		default:
+			return 1
+		}
+	}
+	var matches []scored
+	var scanErr error
+	for rows.Next() {
+		var r domain.SearchResult
+		var tagsStr, aliasesStr string
+		if err := rows.Scan(&r.ID, &r.Title, &r.Scope, &r.Project, &r.Sensitivity, &r.Status,
+			&tagsStr, &aliasesStr, &r.RelPath, &r.UpdatedAt, &r.Author, &r.Client, &r.UpdatedBy); err != nil {
+			scanErr = err // do not swallow row corruption silently
+			continue
+		}
+		_ = json.Unmarshal([]byte(tagsStr), &r.Tags)
+		_ = json.Unmarshal([]byte(aliasesStr), &r.Aliases)
+		best := -1
+		meta := r.Title + " " + strings.Join(r.Aliases, " ") + " " + strings.Join(r.Tags, " ")
+		words := tokenizeClean(meta + " " + domain.TranslitRuToEn(meta) + " " + TranslitEnToRu(meta))
+		for _, tok := range tokens {
+			for _, w := range words {
+				if d := levenshtein(tok, w); d <= maxDist(w) && (best < 0 || d < best) {
+					best = d
+				}
+			}
+		}
+		if best >= 0 {
+			r.Snippet = "Нечёткое совпадение (расстояние " + fmt.Sprint(best) + "): " + r.Title
+			r.Score = 0.5
+			matches = append(matches, scored{r, best})
+		}
+	}
+	sort.Slice(matches, func(i, j int) bool { return matches[i].dist < matches[j].dist })
+	out := make([]domain.SearchResult, 0, maxResults)
+	for i, m := range matches {
+		if i >= maxResults {
+			break
+		}
+		out = append(out, m.r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, scanErr
+}
+
+// levenshtein computes the edit distance between two ASCII/rune strings.
+func levenshtein(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(rb)]
 }
 
 func (idx *Index) listFiltered(q domain.SearchQuery, maxWeight int) ([]domain.SearchResult, error) {
 	where, args := buildFilterClause(q, maxWeight, "m")
 	sqlStr := fmt.Sprintf(`
 SELECT m.id, m.title, m.scope, m.project, m.sensitivity, m.status,
-       m.tags_json, m.aliases_json, m.rel_path, m.updated_at, substr(m.body, 1, 240)
+       m.tags_json, m.aliases_json, m.rel_path, m.updated_at,
+       m.author, m.client, m.updated_by, substr(m.body, 1, 240)
 FROM notes_meta m
 WHERE %s
 ORDER BY m.updated_at DESC, m.id ASC
@@ -435,6 +542,7 @@ func (idx *Index) execFTSSearch(ftsExpr string, q domain.SearchQuery, maxWeight 
 	sqlStr := fmt.Sprintf(`
 SELECT m.id, m.title, m.scope, m.project, m.sensitivity, m.status,
        m.tags_json, m.aliases_json, m.rel_path, m.updated_at,
+       m.author, m.client, m.updated_by,
        snippet(notes_fts, 5, '[', ']', ' ... ', 24) AS snip,
        -bm25(notes_fts, 0.0, 10.0, 12.0, 8.0, 6.0, 2.0, 5.0) AS score
 FROM notes_fts
@@ -457,18 +565,28 @@ func (idx *Index) execLikeFallback(rawQuery string, q domain.SearchQuery, maxWei
 
 	sqlStr := fmt.Sprintf(`
 SELECT m.id, m.title, m.scope, m.project, m.sensitivity, m.status,
-       m.tags_json, m.aliases_json, m.rel_path, m.updated_at, substr(m.body, 1, 240)
+       m.tags_json, m.aliases_json, m.rel_path, m.updated_at,
+       m.author, m.client, m.updated_by, substr(m.body, 1, 240)
 FROM notes_meta m
 WHERE %s AND (
 	skleroznik_lower(m.title) LIKE ? ESCAPE '\' OR skleroznik_lower(m.body) LIKE ? ESCAPE '\'
 	OR skleroznik_lower(m.aliases_json) LIKE ? ESCAPE '\' OR skleroznik_lower(m.tags_json) LIKE ? ESCAPE '\'
 	OR skleroznik_lower(m.title) LIKE ? ESCAPE '\' OR skleroznik_lower(m.body) LIKE ? ESCAPE '\' OR skleroznik_lower(m.id) LIKE ? ESCAPE '\'
+	OR skleroznik_lower(m.author) LIKE ? ESCAPE '\' OR skleroznik_lower(m.client) LIKE ? ESCAPE '\' OR skleroznik_lower(m.updated_by) LIKE ? ESCAPE '\'
 )
 ORDER BY m.updated_at DESC
 LIMIT ?
 `, where)
-	args = append(args, pattern, pattern, pattern, pattern, translitPattern, translitPattern, translitPattern, q.Limit)
+	args = append(args, pattern, pattern, pattern, pattern, translitPattern, translitPattern, translitPattern,
+		pattern, pattern, pattern, q.Limit)
 	return idx.scanSearchResults(sqlStr, args, false)
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func buildFilterClause(q domain.SearchQuery, maxWeight int, alias string) (string, []any) {
@@ -483,8 +601,8 @@ func buildFilterClause(q domain.SearchQuery, maxWeight int, alias string) (strin
 		if q.Project == "any" {
 			clauses = append(clauses, fmt.Sprintf("%s.project != ''", alias))
 		} else {
-			clauses = append(clauses, fmt.Sprintf("%s.project = ?", alias))
-			args = append(args, domain.SlugifyID(q.Project))
+			clauses = append(clauses, fmt.Sprintf("(%s.project = ? OR %s.project = ?)", alias, alias))
+			args = append(args, q.Project, domain.SlugifyID(q.Project))
 		}
 	}
 	if q.Status != "" && q.Status != "all" && q.Status != "*" {
@@ -497,6 +615,23 @@ func buildFilterClause(q domain.SearchQuery, maxWeight int, alias string) (strin
 	if q.Tag != "" {
 		clauses = append(clauses, fmt.Sprintf("EXISTS (SELECT 1 FROM json_each(%s.tags_json) WHERE skleroznik_lower(value) = ?)", alias))
 		args = append(args, strings.ToLower(q.Tag))
+	}
+	if q.EncryptedOnly {
+		clauses = append(clauses, fmt.Sprintf("%s.body_encrypted = 1", alias))
+	}
+	if q.LLMOnly {
+		clauses = append(clauses, fmt.Sprintf("%s.llm_access = 1", alias))
+	}
+	if q.Source != "" && q.Source != "all" && q.Source != "*" {
+		if q.Source == "human" {
+			// Notes created before the source field existed or hand-written in
+			// .md carry no source: everything that is not explicitly
+			// agent-created counts as human.
+			clauses = append(clauses, fmt.Sprintf("(%s.source IS NULL OR %s.source != 'mcp')", alias, alias))
+		} else {
+			clauses = append(clauses, fmt.Sprintf("%s.source = ?", alias))
+			args = append(args, q.Source)
+		}
 	}
 
 	return strings.Join(clauses, " AND "), args
@@ -515,10 +650,12 @@ func (idx *Index) scanSearchResults(sqlStr string, args []any, hasScore bool) ([
 		var tagsStr, aliasesStr string
 		if hasScore {
 			err = rows.Scan(&r.ID, &r.Title, &r.Scope, &r.Project, &r.Sensitivity, &r.Status,
-				&tagsStr, &aliasesStr, &r.RelPath, &r.UpdatedAt, &r.Snippet, &r.Score)
+				&tagsStr, &aliasesStr, &r.RelPath, &r.UpdatedAt, &r.Author, &r.Client, &r.UpdatedBy,
+				&r.Snippet, &r.Score)
 		} else {
 			err = rows.Scan(&r.ID, &r.Title, &r.Scope, &r.Project, &r.Sensitivity, &r.Status,
-				&tagsStr, &aliasesStr, &r.RelPath, &r.UpdatedAt, &r.Snippet)
+				&tagsStr, &aliasesStr, &r.RelPath, &r.UpdatedAt, &r.Author, &r.Client, &r.UpdatedBy,
+				&r.Snippet)
 			r.Score = 1.0
 		}
 		if err != nil {
@@ -527,6 +664,16 @@ func (idx *Index) scanSearchResults(sqlStr string, args []any, hasScore bool) ([
 		_ = json.Unmarshal([]byte(tagsStr), &r.Tags)
 		_ = json.Unmarshal([]byte(aliasesStr), &r.Aliases)
 		r.Snippet = strings.TrimSpace(strings.ReplaceAll(r.Snippet, "\n", " "))
+		// FTS matches can land in title/aliases/tags (body column empty for
+		// at-rest-encrypted notes) — snippet() then yields an empty string.
+		// Surface a metadata-based fallback instead of a blank fragment.
+		if r.Snippet == "" && r.Title != "" {
+			parts := []string{r.Title}
+			if len(r.Tags) > 0 {
+				parts = append(parts, "#"+strings.Join(r.Tags, " #"))
+			}
+			r.Snippet = "Совпадение в заголовке/метаданных: " + strings.Join(parts, " · ")
+		}
 		results = append(results, r)
 	}
 	return results, rows.Err()

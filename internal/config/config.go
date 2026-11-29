@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -18,8 +19,35 @@ type Config struct {
 	Scopes        map[string]ScopeConfig `yaml:"scopes"`
 	Schema        SchemaConfig           `yaml:"schema"`
 	Verifier      VerifierConfig         `yaml:"verifier"`
+	Encryption    EncryptionConfig       `yaml:"encryption"`
 
 	sensitivityWeights map[string]int
+}
+
+// EncryptionConfig controls at-rest locking of note bodies.
+type EncryptionConfig struct {
+	// Levels lists sensitivity levels whose note bodies are encrypted on disk.
+	Levels []string `yaml:"levels" json:"levels"`
+	// LockTTLMinutes is how long the unlock session stays alive. <=0 means 15.
+	LockTTLMinutes int `yaml:"lock_ttl_minutes" json:"lock_ttl_minutes"`
+}
+
+// EncryptsLevel reports whether note bodies of this sensitivity are encrypted at rest.
+func (c *Config) EncryptsLevel(sensitivity string) bool {
+	for _, lvl := range c.Encryption.Levels {
+		if lvl == sensitivity {
+			return true
+		}
+	}
+	return false
+}
+
+// LockTTL returns the unlock session duration (15 minutes when unset).
+func (c *Config) LockTTL() time.Duration {
+	if c.Encryption.LockTTLMinutes <= 0 {
+		return 15 * time.Minute
+	}
+	return time.Duration(c.Encryption.LockTTLMinutes) * time.Minute
 }
 
 type StorageConfig struct {
@@ -35,17 +63,17 @@ type IndexConfig struct {
 }
 
 type SensitivityConfig struct {
-	Name        string `yaml:"name"`
-	Weight      int    `yaml:"weight"`
-	Description string `yaml:"description"`
+	Name        string `yaml:"name" json:"name"`
+	Weight      int    `yaml:"weight" json:"weight"`
+	Description string `yaml:"description" json:"description"`
 }
 
 type ScopeConfig struct {
-	Path                 string   `yaml:"path"`
-	Description          string   `yaml:"description"`
-	DefaultSensitivity   string   `yaml:"default_sensitivity"`
-	AllowedSensitivities []string `yaml:"allowed_sensitivities"`
-	AllowProjects        bool     `yaml:"allow_projects"`
+	Path                 string   `yaml:"path" json:"path"`
+	Description          string   `yaml:"description" json:"description"`
+	DefaultSensitivity   string   `yaml:"default_sensitivity" json:"default_sensitivity"`
+	AllowedSensitivities []string `yaml:"allowed_sensitivities" json:"allowed_sensitivities"`
+	AllowProjects        bool     `yaml:"allow_projects" json:"allow_projects"`
 }
 
 type SchemaConfig struct {
@@ -54,11 +82,6 @@ type SchemaConfig struct {
 }
 
 type VerifierConfig struct {
-	Enabled           bool               `yaml:"enabled"`
-	Endpoint          string             `yaml:"endpoint"`
-	Model             string             `yaml:"model"`
-	TimeoutSeconds    int                `yaml:"timeout_seconds"`
-	TargetOS          string             `yaml:"target_os"`
 	ForbiddenPatterns []ForbiddenPattern `yaml:"forbidden_patterns"`
 }
 
@@ -145,6 +168,18 @@ func (c *Config) Validate() error {
 	if c.Storage.HistoryDir != "" && filepath.Clean(c.Storage.HistoryDir) == filepath.Clean(c.Storage.Root) {
 		return fmt.Errorf("storage.history_dir must differ from storage.root")
 	}
+	if c.Storage.VaultDir != "" && filepath.Clean(c.Storage.VaultDir) == filepath.Clean(c.Storage.Root) {
+		return fmt.Errorf("storage.vault_dir must differ from storage.root")
+	}
+	knownLevels := make(map[string]bool, len(c.Sensitivities))
+	for _, s := range c.Sensitivities {
+		knownLevels[s.Name] = true
+	}
+	for _, lvl := range c.Encryption.Levels {
+		if !knownLevels[lvl] {
+			return fmt.Errorf("encryption.levels contains unknown sensitivity %q", lvl)
+		}
+	}
 	if len(c.Sensitivities) == 0 {
 		return fmt.Errorf("at least one sensitivity level must be configured")
 	}
@@ -212,7 +247,8 @@ func (c *Config) EnsureDirectories() error {
 	if err := os.MkdirAll(c.Storage.VaultDir, 0o700); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(c.Index.DBPath), 0o755); err != nil {
+	// The index stores confidential metadata: keep the directory private too.
+	if err := os.MkdirAll(filepath.Dir(c.Index.DBPath), 0o700); err != nil {
 		return err
 	}
 	for name, sc := range c.Scopes {

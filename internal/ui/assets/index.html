@@ -1,454 +1,2045 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Склерозник — Единая база знаний</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --panel-hover: #334155;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-dark: #0284c7;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --code-bg: #090d16;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    header {
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 20px;
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-    .logo {
-      font-weight: 700;
-      font-size: 18px;
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-right: 8px;
-    }
-    .search-input {
-      flex: 1;
-      min-width: 260px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 9px 14px;
-      border-radius: 8px;
-      font-size: 14px;
-      outline: none;
-    }
-    .search-input:focus { border-color: var(--accent); }
-    select, button {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    button.primary {
-      background: var(--accent-dark);
-      border-color: var(--accent);
-      font-weight: 600;
-    }
-    button.primary:hover { background: var(--accent); color: #0f172a; }
-    .main {
-      flex: 1;
-      display: grid;
-      grid-template-columns: 380px 1fr;
-      overflow: hidden;
-    }
-    .sidebar {
-      border-right: 1px solid var(--border);
-      overflow-y: auto;
-      background: #131c31;
-    }
-    .note-card {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border);
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .note-card:hover, .note-card.active {
-      background: var(--panel);
-    }
-    .note-card-title {
-      font-weight: 600;
-      font-size: 14px;
-      margin-bottom: 6px;
-      color: #fff;
-    }
-    .badges {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-bottom: 6px;
-    }
-    .badge {
-      font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: var(--panel-hover);
-      color: var(--muted);
-    }
-    .badge.scope { color: var(--accent); background: rgba(56, 189, 248, 0.12); }
-    .badge.project { color: #c084fc; background: rgba(192, 132, 252, 0.14); }
-    .badge.verified { color: var(--green); background: rgba(34, 197, 94, 0.14); }
-    .badge.draft { color: var(--amber); background: rgba(245, 158, 11, 0.14); }
-    .snippet {
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.4;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-    .content {
-      overflow-y: auto;
-      padding: 28px 36px;
-    }
-    .note-header {
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 16px;
-      margin-bottom: 20px;
-    }
-    .note-title {
-      font-size: 24px;
-      font-weight: 700;
-      margin: 0 0 12px 0;
-    }
-    .note-actions {
-      display: flex;
-      gap: 10px;
-      margin-top: 12px;
-    }
-    .markdown-body {
-      line-height: 1.65;
-      font-size: 15px;
-      white-space: pre-wrap;
-    }
-    pre {
-      background: var(--code-bg);
-      padding: 14px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      overflow-x: auto;
-      font-family: "JetBrains Mono", monospace;
-      font-size: 13px;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-    .form-group label {
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .form-group input, .form-group select, .form-group textarea {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 9px 12px;
-      border-radius: 6px;
-      font-size: 14px;
-      font-family: inherit;
-    }
-    .form-group textarea {
-      min-height: 320px;
-      font-family: "JetBrains Mono", monospace;
-      line-height: 1.5;
-    }
-    .alert-box {
-      padding: 12px 16px;
-      border-radius: 8px;
-      margin-bottom: 16px;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid var(--amber);
-      color: #fde68a;
-      font-size: 13px;
-    }
-    .empty {
-      color: var(--muted);
-      text-align: center;
-      margin-top: 80px;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Склерозник</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #16203a;
+    --border: #2c3a52;
+    --text: #dbe4f3;
+    --muted: #8298b8;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --gray: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 13px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  button, input, select, textarea {
+    font-family: inherit; font-size: 13px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
+  button.danger:hover { border-color: var(--red); color: var(--red); }
+
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 0 10px;
+    height: 46px; min-height: 46px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .logo { font-weight: 700; white-space: nowrap; color: inherit; text-decoration: none; }
+  .search-wrap { flex: 1; display: flex; position: relative; max-width: 720px; }
+  .search-wrap input { width: 100%; padding-right: 26px; }
+  .search-wrap .clear {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+    border: 0; background: transparent; color: var(--muted); padding: 2px 6px;
+  }
+  .pill { border-radius: 999px; white-space: nowrap; font-size: 12px; }
+  .pill.locked { color: var(--yellow); }
+  .pill.open { color: var(--green); }
+  .menu-wrap { position: relative; }
+  .menu {
+    display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
+    min-width: 270px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  }
+  .menu.open { display: block; }
+  .menu button { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 7px 10px; border-radius: 6px; }
+  .menu button:hover { background: var(--panel); }
+  .menu input { width: 100%; margin-top: 4px; }
+
+  #main { flex: 1; display: flex; min-height: 0; }
+  #sidebar {
+    width: 270px; min-width: 220px; max-width: 420px; display: flex; flex-direction: column;
+    background: var(--panel); border-right: 1px solid var(--border); min-height: 0;
+  }
+  #resizer { width: 3px; cursor: col-resize; background: transparent; flex: 0 0 3px; }
+  #resizer:hover { background: var(--accent); }
+  #viewer { flex: 1; overflow: auto; padding: 18px 24px; min-width: 0; }
+  .note-content { max-width: 820px; }
+  @media (max-width: 900px) {
+    #sidebar { width: 220px !important; }
+    #viewer { padding: 12px 14px; }
+  }
+  @media (max-width: 640px) {
+    #sidebar { display: none; }
+    #resizer { display: none; }
+    body.show-list #viewer { display: none; }
+    body.show-list #sidebar { display: flex; flex: 1; }
+  }
+
+  .side-toolbar { padding: 8px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--border); }
+  .mode-toggle { display: flex; gap: 4px; }
+  .mode-toggle button { flex: 1; padding: 4px 8px; font-size: 12px; }
+  .mode-toggle button.active { border-color: var(--accent); color: var(--accent); }
+  .filters { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .chip { border-radius: 999px; font-size: 12px; padding: 3px 9px; background: var(--bg); }
+  .chip.active { border-color: var(--accent); color: var(--accent); }
+  .chip .x { color: var(--muted); margin-left: 3px; }
+  /* Access log page (?view=audit): notes chrome hidden, full-width log. */
+  .audit-mode #sidebar, .audit-mode #resizer { display: none; }
+  .audit-page { padding: 18px 22px; max-width: 1000px; margin: 0 auto; }
+  .audit-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  .audit-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; align-items: center; }
+  .audit-ts { color: var(--muted); white-space: nowrap; }
+  a.badge { text-decoration: none; cursor: pointer; }
+  a.badge:hover { color: var(--accent); text-decoration: underline; }
+  .toggle-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .result-line { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  #list { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
+  .tree-group-title {
+    display: flex; align-items: center; gap: 6px; padding: 6px 6px 3px;
+    font-weight: 600; font-size: 12px; color: var(--muted); cursor: pointer;
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  .tree-group-title .cnt { color: var(--muted); font-weight: 400; text-transform: none; }
+  .tree-group-title .add {
+    display: none; margin-left: auto; border: 0; background: transparent; color: var(--accent);
+    padding: 0 4px; font-size: 14px;
+  }
+  .tree-group-title:hover .add { display: inline; }
+  .tree-sub-title { padding-left: 16px; }
+  .tree-note {
+    display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 26px;
+    border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden;
+  }
+  .tree-sub .tree-note { padding-left: 34px; }
+  .tree-note:hover { background: var(--panel2); }
+  .tree-note.active { background: var(--panel2); outline: 1px solid var(--border); }
+  .tree-note .title { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
+  .dot.verified { background: var(--green); }
+  .dot.draft { background: var(--yellow); }
+  .dot.deprecated { background: var(--gray); opacity: .6; }
+  .tree-note.deprecated .title { text-decoration: line-through; color: var(--muted); }
+  .mini { font-size: 11px; flex: 0 0 auto; }
+  .empty { color: var(--muted); padding: 14px; text-align: center; }
+  .back-btn { display: none; }
+  @media (max-width: 640px) { .back-btn { display: inline-block; margin-bottom: 8px; } }
+
+  .note-meta { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 10px; }
+  .badge {
+    border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px;
+    font-size: 11.5px; color: var(--muted); background: var(--panel);
+  }
+  .badge.verified { color: var(--green); border-color: var(--green); }
+  .badge.draft { color: var(--yellow); border-color: var(--yellow); }
+  .badge.deprecated { color: var(--gray); border-color: var(--gray); }
+  .badge.restricted { color: var(--red); border-color: var(--red); }
+  .badge.clickable { cursor: pointer; }
+  .note-title { font-size: 20px; margin: 0 0 4px; }
+  .note-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .alert-box {
+    background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--yellow);
+    border-radius: 6px; padding: 10px 12px; margin: 10px 0; font-size: 12.5px;
+  }
+  .locked-card {
+    text-align: center; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 26px; margin: 16px 0;
+  }
+  .locked-card .big { font-size: 26px; margin-bottom: 8px; }
+
+  .markdown-body .task { display: flex; gap: 8px; align-items: baseline; margin: .25em 0; }
+  .markdown-body .task.done { color: var(--muted); text-decoration: line-through; }
+  .markdown-body a.wikilink { cursor: pointer; text-decoration: underline; }
+
+  .markdown-body { font-size: 13.5px; line-height: 1.55; }
+  .markdown-body h1 { font-size: 20px; margin: 1.2em 0 .5em; }
+  .markdown-body h2 { font-size: 17px; margin: 1.1em 0 .4em; }
+  .markdown-body h3, .markdown-body h4 { font-size: 15px; margin: 1em 0 .4em; }
+  .markdown-body p { margin: .45em 0; }
+  .markdown-body ul, .markdown-body ol { margin: .4em 0; padding-left: 1.4em; }
+  .markdown-body table { border-collapse: collapse; margin: .6em 0; }
+  .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 4px 8px; font-size: 12.5px; }
+  .markdown-body code {
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 12.5px; background: var(--panel); border-radius: 4px; padding: 1px 5px;
+  }
+  .markdown-body a { color: var(--accent); }
+  .markdown-body blockquote {
+    margin: .5em 0; padding: 4px 12px; border-left: 3px solid var(--border); color: var(--muted);
+  }
+  .codeblock { position: relative; margin: .6em 0; }
+  .codeblock pre {
+    margin: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+    padding: 9px 11px; overflow-x: auto;
+  }
+  .codeblock pre code { background: transparent; padding: 0; font-size: 12.5px; }
+  .codeblock .cb-head {
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--panel); border: 1px solid var(--border); border-bottom: 0;
+    border-radius: 6px 6px 0 0; padding: 3px 9px; font-size: 11px; color: var(--muted);
+  }
+  .codeblock .cb-head + pre { border-top: 0; border-radius: 0 0 6px 6px; }
+  .codeblock .cb-copy { border: 0; background: transparent; color: var(--accent); padding: 0 4px; font-size: 11px; }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .form-group label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+  .form-group input, .form-group select { width: 100%; }
+  .form-group.full { grid-column: 1 / -1; }
+  textarea#f_body {
+    width: 100%; min-height: 320px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.5; resize: vertical;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); padding: 10px;
+  }
+  details.secondary { margin: 10px 0; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+  details.secondary summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(5,10,25,.65);
+    z-index: 100; align-items: center; justify-content: center;
+  }
+  .modal {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px; width: min(400px, 92vw); color: var(--text);
+    box-shadow: 0 10px 34px rgba(0,0,0,.5);
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 15px; }
+  /* The Close button row must stay visible for tall content (e.g. the audit
+     journal): only #infoBody scrolls, the buttons stay pinned below it. */
+  #infoModal .modal { display: flex; flex-direction: column; overflow: hidden; }
+  #infoModal #infoBody { flex: 1; min-height: 0; overflow: auto; }
+  .modal input { width: 100%; margin-top: 8px; }
+  .modal .pw-wrap { position: relative; }
+  .modal .pw-wrap .eye {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    border: 0; background: transparent; color: var(--muted); padding: 2px 5px;
+  }
+  .modal .warn { color: var(--yellow); font-size: 12px; margin: 8px 0 0; }
+  .modal .err { color: var(--red); font-size: 12px; min-height: 1.2em; margin: 8px 0 0; }
+  .modal .btn-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  #toasts { position: fixed; right: 14px; bottom: 14px; z-index: 200; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: 6px; padding: 9px 13px; font-size: 12.5px; max-width: 340px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.4); animation: toast-in .18s ease-out;
+  }
+  .toast.error { border-left-color: var(--red); }
+  .toast.ok { border-left-color: var(--green); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; } }
+</style>
 </head>
 <body>
-  <header>
-    <div class="logo">🧠 Склерозник</div>
-    <input id="q" class="search-input" type="text" placeholder="Поиск (например: как настроить антигравити, прокси телеграм...)" />
-    <select id="scopeFilter">
-      <option value="all">Все разделы (Scope)</option>
-      <option value="system">System (ОС / Софт)</option>
-      <option value="recipes">Recipes (Рецепты / Фиксы)</option>
-      <option value="projects">Projects (Проекты)</option>
-      <option value="restricted">Restricted (Закрытое)</option>
-    </select>
-    <select id="projectFilter">
-      <option value="all">Все проекты</option>
-    </select>
-    <select id="sensFilter">
-      <option value="confidential">Допуск: до Confidential</option>
-      <option value="internal">Допуск: до Internal</option>
-      <option value="public">Допуск: только Public</option>
-      <option value="restricted">Допуск: Полный (Restricted)</option>
-    </select>
-    <input id="vaultSecret" type="password" placeholder="🔑 Пароль секретов (.vault)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;font-size:13px;width:190px;" />
-    <button class="primary" onclick="openEditor()">+ Новая заметка</button>
-  </header>
-
-  <div class="main">
-    <div id="list" class="sidebar"></div>
-    <div id="viewer" class="content">
-      <div class="empty">Выберите заметку слева или введите поисковый запрос сверху</div>
+<header>
+  <a class="logo" id="logo" href="/" data-i18n-title="app.title">🧠 Склерозник</a>
+  <div class="search-wrap">
+    <input id="q" type="text" data-i18n-ph="search.ph" autocomplete="off">
+    <button id="qClear" class="clear" data-i18n-title="clear" style="display:none;">×</button>
+  </div>
+  <button id="lockChip" class="pill locked" data-i18n-title="lock.title.chip">🔒 Закрыто</button>
+  <button id="langBtn" class="chip" data-i18n-title="lang.toggle" onclick="toggleLang()">🌐 EN</button>
+  <div class="menu-wrap">
+    <button id="gearBtn" data-i18n-title="gear.title">⚙️</button>
+    <div id="gearMenu" class="menu">
+      <button onclick="bulkEncrypt()" data-i18n="bulkEncrypt">🔐 Зашифровать базу</button>
+      <button onclick="bulkDecrypt()" data-i18n="bulkDecrypt">📄 Расшифровать базу</button>
+      <button onclick="openChangePassword()" data-i18n="changePassword">🔑 Сменить мастер-пароль</button>
+      <button onclick="openAccessLog()" data-i18n="audit">📜 Лог обращений</button>
+      <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;">
+        <input id="vaultSecret" type="password" data-i18n-ph="vault.ph" autocomplete="off">
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 6px;" data-i18n="vault.hint">Раскрывает {{secret:…}} в заметках. Введите ключ и нажмите «Применить» — открытая заметка перечитается.</div>
+        <button onclick="applyVaultKey()" data-i18n="vaultApply">Применить ключ</button>
+      </div>
     </div>
   </div>
+  <button class="primary" onclick="openEditor()" data-i18n="newNote">+ Заметка</button>
+</header>
 
-  <script>
-    let currentNotes = [];
-    let activeNote = null;
+<div id="main">
+  <aside id="sidebar">
+    <div class="side-toolbar">
+      <div class="mode-toggle">
+        <button id="modeTree" class="active" data-i18n="mode.tree">Дерево</button>
+        <button id="modeFeed" data-i18n="mode.feed">Лента</button>
+      </div>
+      <label class="toggle-line" data-i18n-title="showSecret.title" title="Заметки уровня «Секретные» скрыты по умолчанию: включите, чтобы видеть их. Клиенты с дефолтным допуском (в т.ч. агенты) их не видят независимо от этой галки.">
+        <input type="checkbox" id="showSecret"> <span data-i18n="showSecret">Показывать секретные 🔒</span>
+      </label>
+      <div class="filters" id="statusChips"></div>
+      <div class="filters">
+        <button id="encChip" class="chip" data-i18n-title="chip.enc.title" data-i18n="chip.enc">🔒 Зашифрованные</button>
+        <button id="llmChip" class="chip" data-i18n-title="chip.llm.title" data-i18n="chip.llm">🤖 Доступ LLM</button>
+        <button id="sourceChip" class="chip" data-i18n-title="chip.my.title" data-i18n="chip.my">👤 Мои заметки</button>
+        <button id="aiChip" class="chip" data-i18n-title="chip.ai.title" data-i18n="chip.ai">🤖 От ИИ</button>
+        <span id="reviewChipWrap"></span>
+        <span id="tagChipWrap"></span>
+      </div>
+      <div class="result-line">
+        <span id="foundCount"></span>
+        <button id="selectBtn" class="chip" data-i18n-title="select.title">Выбрать</button>
+        <button id="resetFilters" class="chip" data-i18n="resetFilters" style="display:none;">Сбросить фильтры</button>
+      </div>
+      <div id="bulkBar" class="filters" style="display:none;"></div>
+    </div>
+    <div id="list"><div class="empty" data-i18n="loading">Загрузка…</div></div>
+  </aside>
+  <div id="resizer" data-i18n-title="resizer.title"></div>
+  <main id="viewer"><div class="empty" data-i18n="pickNote">Выберите заметку слева</div></main>
+</div>
 
-    async function loadProjects() {
-      const sens = document.getElementById('sensFilter').value;
-      const res = await fetch('/api/projects?max_sensitivity=' + encodeURIComponent(sens));
-      const projects = await res.json();
-      const sel = document.getElementById('projectFilter');
-      const current = sel.value;
-      sel.innerHTML = '<option value="all">Все проекты</option>';
-      (projects || []).forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p;
-        opt.textContent = 'Проект: ' + p;
-        sel.appendChild(opt);
-      });
-      sel.value = current || 'all';
-    }
+<div id="lockModal" class="modal-overlay">
+  <div class="modal">
+    <h3 id="lockTitle">🔓 Разблокировать сессию</h3>
+    <p id="lockWarn" class="warn" style="display:none;" data-i18n="fresh.warn">⚠️ В базе пока нет зашифрованных заметок — задаётся новый мастер-пароль.</p>
+    <div class="pw-wrap">
+      <input id="lockPassword" type="password" data-i18n-ph="pw.ph" autocomplete="current-password">
+      <button id="lockEye" class="eye" data-i18n-title="showPw">👁</button>
+    </div>
+    <div class="pw-wrap" id="lockRepeatWrap" style="display:none;">
+      <input id="lockRepeat" type="password" data-i18n-ph="pwRepeat.ph" autocomplete="new-password">
+    </div>
+    <p id="lockError" class="err"></p>
+    <div class="btn-row">
+      <button onclick="closeLockModal()" data-i18n="cancel">Отмена</button>
+      <button class="primary" onclick="submitLockModal()" data-i18n="unlock.btn">Разблокировать</button>
+    </div>
+  </div>
+</div>
 
-    async function doSearch() {
-      const q = document.getElementById('q').value;
-      const scope = document.getElementById('scopeFilter').value;
-      const project = document.getElementById('projectFilter').value;
-      const sens = document.getElementById('sensFilter').value;
+<div id="confirmModal" class="modal-overlay">
+  <div class="modal">
+    <h3 id="confirmTitle"></h3>
+    <p id="confirmText" style="color:var(--muted);"></p>
+    <div class="btn-row">
+      <button onclick="closeConfirm()" data-i18n="cancel">Отмена</button>
+      <button id="confirmOk" class="danger" data-i18n="confirm.btn">Подтвердить</button>
+    </div>
+  </div>
+</div>
 
-      const params = new URLSearchParams({ q, scope, project, max_sensitivity: sens });
-      const res = await fetch('/api/search?' + params.toString());
-      currentNotes = (await res.json()) || [];
-      renderList();
-    }
+<div id="infoModal" class="modal-overlay">
+  <div class="modal" style="max-width:680px;max-height:82vh;">
+    <h3 id="infoTitle"></h3>
+    <div id="infoBody"></div>
+    <div class="btn-row"><button onclick="closeInfo()" data-i18n="close">Закрыть</button></div>
+  </div>
+</div>
 
-    function renderList() {
-      const listEl = document.getElementById('list');
-      if (!currentNotes.length) {
-        listEl.innerHTML = '<div class="empty">Ничего не найдено</div>';
-        return;
-      }
-      listEl.innerHTML = currentNotes.map(n => `
-        <div class="note-card ${activeNote && activeNote.id === n.id ? 'active' : ''}" data-note-id="${escapeHtml(n.id)}" onclick="loadNote(this.dataset.noteId)">
-          <div class="note-card-title">${escapeHtml(n.title)}</div>
-          <div class="badges">
-            <span class="badge scope">${escapeHtml(n.scope)}</span>
-            ${n.project ? `<span class="badge project">#${escapeHtml(n.project)}</span>` : ''}
-            <span class="badge ${escapeHtml(n.status)}">${escapeHtml(n.status)}</span>
-            <span class="badge">${escapeHtml(n.sensitivity)}</span>
-          </div>
-          <div class="snippet">${escapeHtml(n.snippet || '')}</div>
-        </div>
-      `).join('');
-    }
+<div id="toasts"></div>
 
-    async function loadNote(id) {
-      const sens = document.getElementById('sensFilter').value;
-      const secret = document.getElementById('vaultSecret').value;
-      const headers = {};
-      if (secret) headers['X-Vault-Secret'] = secret;
-      const res = await fetch('/api/note?id=' + encodeURIComponent(id) + '&max_sensitivity=' + encodeURIComponent(sens), { headers });
-      if (!res.ok) {
-        alert('Ошибка загрузки заметки: ' + await res.text());
-        return;
-      }
-      activeNote = await res.json();
-      renderList();
-      renderNote(activeNote);
-    }
+<script>
+'use strict';
+/* ============================ state ============================ */
+let meta = { scopes: {}, sensitivities: [], encryption: {}, encrypted_count: 0, has_keypair: false };
+let notes = [];            // metadata from /api/tree
+let activeNote = null;     // full note currently open
+let mode = LS_get('mode') || 'tree';
+let filters = { status: '', llmOnly: false, encryptedOnly: false, source: '', tag: '' };
+let searchController = null;
+let searchTimer = null;
+let confirmAction = null;
+let lockAfter = null;      // callback after successful unlock
+let sessionUnlocked = false; // mirrors /api/lock — survives loadMeta() refreshes
+let editorLocked = false;    // editor open on an at-rest-encrypted note
+let editorDirty = false;     // editor has unsaved changes (guard against losing them)
+let selectMode = false;      // multi-select bulk operations mode
+const selected = new Set();  // note ids checked in select mode
 
-    function renderNote(n) {
-      const viewer = document.getElementById('viewer');
-      const warnings = (n.verification_notes || []).length
-        ? `<div class="alert-box"><strong>Замечания фактчекера:</strong><br/>${n.verification_notes.map(escapeHtml).join('<br/>')}</div>`
-        : '';
-      viewer.innerHTML = `
-        <div class="note-header">
-          <h1 class="note-title">${escapeHtml(n.title)}</h1>
-          <div class="badges">
-            <span class="badge scope">Раздел: ${escapeHtml(n.scope)}</span>
-            ${n.project ? `<span class="badge project">Проект: ${escapeHtml(n.project)}</span>` : ''}
-            <span class="badge ${escapeHtml(n.status)}">Статус: ${escapeHtml(n.status)}</span>
-            <span class="badge">Допуск: ${escapeHtml(n.sensitivity)}</span>
-            <span class="badge">Файл: ${escapeHtml(n.rel_path)}</span>
-          </div>
-          ${(n.tags || []).length ? `<div class="badges">Теги: ${n.tags.map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
-          ${(n.aliases || []).length ? `<div class="badges">Алиасы: ${n.aliases.map(a => `<span class="badge">${escapeHtml(a)}</span>`).join('')}</div>` : ''}
-          <div class="note-actions">
-            <button onclick="openEditor(activeNote)">✏️ Редактировать</button>
-            <button onclick="verifyNote(activeNote.id)">🔍 Проверить фактчекером</button>
-          </div>
-        </div>
-        ${warnings}
-        <div class="markdown-body">${escapeHtml(n.body)}</div>
-      `;
-    }
+const $ = id => document.getElementById(id);
+function LS_get(k, d) { try { const v = localStorage.getItem('sklr.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function LS_set(k, v) { try { localStorage.setItem('sklr.' + k, JSON.stringify(v)); } catch {} }
 
-    async function verifyNote(id) {
-      const sens = document.getElementById('sensFilter').value;
-      const res = await fetch('/api/verify?id=' + encodeURIComponent(id) + '&max_sensitivity=' + encodeURIComponent(sens), { method: 'POST' });
-      if (!res.ok) {
-        alert('Ошибка проверки: ' + await res.text());
-        return;
-      }
-      const data = await res.json();
-      await loadNote(id);
-      await doSearch();
-      alert('Проверка завершена. Статус: ' + data.promoted_status);
-    }
+/* ============================ i18n ============================ */
+// ru/en UI dictionary. Language: localStorage sklr.lang, defaulting to the
+// browser locale. applyI18n() re-translates static data-i18n nodes and the
+// caller re-renders dynamic views — no page reload needed.
+let lang = LS_get('lang') || ((navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en');
+if (lang !== 'en' && lang !== 'ru') lang = 'ru';
 
-    function openEditor(note = null) {
-      const isEdit = !!note;
-      const n = note || {
-        id: '', title: '', scope: 'recipes', project: '',
-        sensitivity: 'internal', status: 'draft', tags: [], aliases: [], body: ''
-      };
-      const viewer = document.getElementById('viewer');
-      viewer.innerHTML = `
-        <h2>${isEdit ? 'Редактирование заметки' : 'Новая заметка'}</h2>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Заголовок (Title)</label>
-            <input id="f_title" value="${escapeHtml(n.title)}" placeholder="Например: Установка и настройка Antigravity" />
-          </div>
-          <div class="form-group">
-            <label>ID (оставьте пустым для автогенерации)</label>
-            <input id="f_id" value="${escapeHtml(n.id)}" ${isEdit ? 'readonly' : ''} />
-          </div>
-          <div class="form-group">
-            <label>Раздел (Scope)</label>
-            <select id="f_scope">
-              <option value="system" ${n.scope==='system'?'selected':''}>system (ОС / Окружение)</option>
-              <option value="recipes" ${n.scope==='recipes'?'selected':''}>recipes (Рецепты / Решения)</option>
-              <option value="projects" ${n.scope==='projects'?'selected':''}>projects (Проекты)</option>
-              <option value="restricted" ${n.scope==='restricted'?'selected':''}>restricted (Секретное)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Проект (Project, например: crm, erp-1c)</label>
-            <input id="f_project" value="${escapeHtml(n.project || '')}" placeholder="Необязательно" />
-          </div>
-          <div class="form-group">
-            <label>Уровень допуска (Sensitivity)</label>
-            <select id="f_sens">
-              <option value="public" ${n.sensitivity==='public'?'selected':''}>public</option>
-              <option value="internal" ${n.sensitivity==='internal'?'selected':''}>internal</option>
-              <option value="confidential" ${n.sensitivity==='confidential'?'selected':''}>confidential</option>
-              <option value="restricted" ${n.sensitivity==='restricted'?'selected':''}>restricted</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Теги (через запятую)</label>
-            <input id="f_tags" value="${escapeHtml((n.tags || []).join(', '))}" placeholder="fedora, proxy, antigravity" />
-          </div>
-        </div>
-        <div class="form-group" style="margin-bottom:14px">
-          <label>Алиасы / поисковые фразы (через запятую)</label>
-          <input id="f_aliases" value="${escapeHtml((n.aliases || []).join(', '))}" placeholder="как настроить антигравити, поднять антигравити" />
-        </div>
-        <div class="form-group" style="margin-bottom:14px">
-          <label>Содержимое (Markdown)</label>
-          <textarea id="f_body">${escapeHtml(n.body)}</textarea>
-        </div>
-        <div class="note-actions">
-          <button class="primary" onclick="saveNote()">💾 Сохранить</button>
-          ${isEdit ? `<button onclick="renderNote(activeNote)">Отмена</button>` : ''}
-        </div>
-      `;
-    }
+const I18N = {
+  ru: {
+    'app.title': 'Склерозник',
+    'search.ph': 'Поиск по базе знаний…', 'clear': 'Очистить',
+    'lock.closed': '🔒 Закрыто', 'lock.until': '🔓 До {time}',
+    'lock.title.open': 'Сессия шифрования разлочена — клик, чтобы запереть', 'lock.title.closed': 'Клик — разблокировать паролем',
+    'lock.title.chip': 'Сессия шифрования',
+    'gear.title': 'Операции с базой', 'newNote': '+ Заметка',
+    'bulkEncrypt': '🔐 Зашифровать базу', 'bulkDecrypt': '📄 Расшифровать базу',
+    'changePassword': '🔑 Сменить мастер-пароль', 'audit': '📜 Лог обращений',
+    'vault.ph': '🔑 Ключ .vault (секреты)',
+    'vault.hint': 'Раскрывает {{secret:…}} в заметках. Введите ключ и нажмите «Применить» — открытая заметка перечитается.',
+    'vaultApply': 'Применить ключ',
+    'mode.tree': 'Дерево', 'mode.feed': 'Лента',
+    'showSecret': 'Показывать секретные 🔒',
+    'showSecret.title': 'Заметки уровня «Секретные» скрыты по умолчанию: включите, чтобы видеть их. Клиенты с дефолтным допуском (в т.ч. агенты) их не видят независимо от этой галки.',
+    'chip.enc': '🔒 Зашифрованные', 'chip.enc.title': 'Только заметки с зашифрованными телами',
+    'chip.llm': '🤖 Доступ LLM', 'chip.llm.title': 'Только заметки с включённым «🤖 Доступ LLM»',
+    'chip.my': '👤 Мои заметки', 'chip.my.title': 'Только заметки, созданные вами (не агентами)',
+    'chip.ai': '🤖 От ИИ', 'chip.ai.title': 'Только заметки, созданные агентами через MCP',
+    'select': 'Выбрать', 'exit': 'Выйти', 'select.title': 'Режим мультивыбора: пакетные операции над списком',
+    'resetFilters': 'Сбросить фильтры', 'resizer.title': 'Потянуть, чтобы изменить ширину',
+    'loading': 'Загрузка…', 'pickNote': 'Выберите заметку слева',
+    'unlock.title': '🔓 Разблокировать сессию', 'fresh.title': '🔑 Задаётся новый мастер-пароль',
+    'fresh.warn': '⚠️ В базе пока нет зашифрованных заметок — задаётся новый мастер-пароль.',
+    'pw.ph': 'Мастер-пароль', 'pwRepeat.ph': 'Повторите пароль', 'showPw': 'Показать пароль',
+    'cancel': 'Отмена', 'unlock.btn': 'Разблокировать', 'confirm.btn': 'Подтвердить', 'close': 'Закрыть',
+    'f.all': 'Все', 'f.verified': 'Проверенные', 'f.draft': 'Черновики', 'f.deprecated': 'Устаревшие',
+    'reviewPreset': 'На ревью от ИИ ({n})', 'reviewPreset.title': 'Заметки, созданные агентами и ещё не подтверждённые',
+    'tagChip': 'Тег: {tag}', 'found': 'Найдено: {n}',
+    'bulk.selected': 'Выбрано: {n}',
+    'bulk.verify': '✓ Подтвердить', 'bulk.verify.title': 'Промоуть выбранные в verified (статическая проверка)',
+    'bulk.deprecate': 'Устарели', 'bulk.purge': '🗑️ Удалить насовсем',
+    'bulk.nothing': 'Ничего не выбрано',
+    'bulk.purge.title': 'Удалить насовсем?', 'bulk.purge.text': '{n} заметка(ы) будет удалена вместе со всеми версиями из истории — восстановить будет нельзя.',
+    'bulk.verified.done': 'Подтверждено: {ok}', 'bulk.deprecated.done': 'Устарело: {ok}',
+    'bulk.failed': ', с ошибками: {n}', 'bulk.skipped': ', недоступны: {n}',
+    'bulk.deleted': 'Удалено: {ok}', 'bulk.purged.void': 'Заметка удалена',
+    'group.general': 'Общие', 'group.add.title': 'Новая заметка в этой группе',
+    'group.rename.title': 'Переименовать проект (все заметки переносятся)',
+    'rename.prompt': 'Новое имя проекта «{p}»:',
+    'rename.fail': 'Ошибка переименования: {e}', 'rename.done': 'Проект переименован (перенесено заметок: {n})',
+    'empty.none': 'Ничего нет (проверьте фильтры)', 'empty.results': 'Ничего не найдено', 'empty.searching': 'Поиск…', 'empty.feed': 'Пусто',
+    'empty.noDaemon': 'Нет связи с демоном', 'daemon.unreachable': 'Демон недоступен: {e}',
+    'feed.date': '🕒 По дате', 'feed.popular': '🔥 Популярные', 'feed.stale': '🕸 Невостребованные',
+    'search.fail': 'Ошибка поиска: {e}',
+    'copied': 'Скопировано', 'copy.fail': 'Не удалось скопировать', 'cb.copy': 'Копировать',
+    'status.verified': 'проверено', 'status.draft': 'черновик', 'status.deprecated': 'устарело',
+    'sens.public': 'публичный', 'sens.internal': 'внутренний', 'sens.confidential': 'конфиденциальный', 'sens.restricted': 'секретный',
+    'scope.system': 'Система', 'scope.recipes': 'Рецепты', 'scope.projects': 'Проекты', 'scope.restricted': 'Секретное',
+    'scopeLabel.system': '📁 Система', 'scopeLabel.recipes': '📁 Рецепты', 'scopeLabel.projects': '📁 Проекты', 'scopeLabel.restricted': '🔒 Секретное',
+    'stats.title': 'Статистика: {reads} чтений (ИИ: {mcp}, веб-UI: {ui}), правок: {edits}',
+    'stats.ai': 'ИИ', 'stats.me': 'я', 'stats.last': 'посл:', 'stats.edits': '✏️ {n}',
+    'stats.reads': '👁 {n} (ИИ: {mcp} · я: {ui})',
+    'verifyNotes.title': 'Замечания фактчекера:',
+    'locked.body': 'Тело заметки зашифровано.',
+    'locked.hint': 'Введите мастер-пароль — он разлочит сессию, и статья расшифруется.',
+    'locked.pw.ph': 'Мастер-пароль', 'locked.unlock': '🔓 Расшифровать', 'locked.session': 'Сессия на всё…',
+    'locked.enterPw': 'Введите пароль',
+    'statusBtn.verified': '✓ В verified', 'statusBtn.draft': 'В черновик', 'statusBtn.deprecated': 'Устарела',
+    'llm.always': 'всегда', 'llm.session': 'на сессию ⏱', 'llm.off': 'выкл',
+    'llm.btn': '🤖 Доступ LLM: {state}', 'llm.btn.title': 'выкл → на сессию (RAM до закрытия замка) → всегда',
+    'supersedes.badge': '⤴ заменяет: {ids}', 'supersedes.title': 'Открыть заменённую заметку',
+    'badge.enc': '🔒 шифруется', 'badge.llm': '🤖 доступ LLM', 'badge.llm.session': ' (сессия)',
+    'badge.author.title': 'Автор', 'badge.updatedBy.title': 'Последний, кто правил',
+    'badge.changed': 'Изменена: {time}', 'badge.path.title': 'Клик — скопировать путь',
+    'meta.tags': 'Теги: {tags}',
+    'btn.edit': '✏️ Редактировать', 'btn.verify': '🔍 Проверить',
+    'btn.encrypt': '🔐 Зашифровать заметку', 'btn.decrypt': '🔓 Расшифровать заметку',
+    'btn.encrypt.title': 'Зашифровать тело этой заметки на диске',
+    'btn.decrypt.title': 'Снять шифрование тела (нужна разлоченная сессия)',
+    'btn.history': '🕒 История', 'btn.delete': '🗑️ Удалить',
+    'secretHint': '🔑 В тексте есть зашифрованные секреты {{secret:…}}. Откройте меню ⚙️, введите ключ .vault и нажмите «Применить» — заметка перечитается.',
+    'backToList': '← К списку',
+    'cardUnlock.ok': 'Сессия разлочена — заметка расшифрована',
+    'llm.off.ok': 'Доступ LLM: выключен', 'llm.off.fail': 'Не удалось выключить доступ LLM',
+    'llm.session.ok': 'Доступ LLM: на сессию ⏱ (в RAM, до закрытия замка)', 'llm.session.fail': 'Не удалось выдать доступ на сессию',
+    'llm.always.ok': 'Доступ LLM: включён всегда', 'llm.always.fail': 'Не удалось включить доступ LLM: {e}',
+    'tagFilter': 'Фильтр по тегу: {tag}',
+    'dirty.title': 'Несохранённые правки', 'dirty.text': 'В редакторе есть несохранённые изменения. Уйти без сохранения?',
+    'load.fail': 'Ошибка загрузки ({code}): {text}', 'load.403': ' — включите «Показывать секретные 🔒».',
+    'status.fail': 'Не удалось изменить статус: {e}', 'status.done': 'Статус: {s}',
+    'verify.fail': 'Ошибка проверки: {e}',
+    'verify.pass': 'Проверка пройдена — статус verified', 'verify.notes': 'Замечания фактчекера: {issues}',
+    'delete.title': 'Удалить навсегда?', 'delete.text': '«{t}» будет удалена вместе со всеми версиями из истории — восстановить будет нельзя.',
+    'delete.fail': 'Ошибка удаления: {e}', 'delete.done': 'Заметка удалена насовсем',
+    'hist.title': '🕒 История версий: {t}', 'hist.fail': 'Ошибка истории: {e}',
+    'hist.empty': 'Версий пока нет — снимки появляются при каждой перезаписи заметки.',
+    'hist.preview': 'Предпросмотр', 'hist.restore': 'Откатить заметку к этой версии',
+    'hist.encrypted': '🔒 Тело версии зашифровано — разлочьте сессию и откройте предпросмотр снова.',
+    'hist.back': '← Ко всем версиям',
+    'preview.fail': 'Ошибка предпросмотра: {e}',
+    'restore.title': 'Восстановить версию?', 'restore.text': 'Заметка «{t}» будет откачена к версии от {f}. Текущая версия уйдёт в историю.',
+    'restore.fail': 'Ошибка восстановления: {e}', 'restore.done': 'Версия восстановлена',
+    'audit.fail': 'Ошибка загрузки лога: {e}',
+    'audit.actor.ui.title': 'Действие пользователя из веб-UI', 'audit.actor.mcp.title': 'Действие ИИ через MCP',
+    'audit.actor.ui': '👤 UI', 'audit.actor.mcp': '🤖 ИИ',
+    'audit.model.title': 'Модель/клиент, выполнивший действие',
+    'audit.note.title': 'Открыть заметку',
+    'log.title': '📜 Лог обращений', 'log.shown': '📜 Лог обращений (показано {shown} из {total})',
+    'log.back': '← К базе', 'log.refresh': '🔄 Обновить', 'log.limit': 'Сколько записей загрузить',
+    'log.ph': 'Фильтр: note_id, действие, модель…', 'log.all': 'Все',
+    'log.empty': 'Лог пуст — обращений к confidential/restricted заметкам и мутаций пока не было.',
+    'cp.title': '🔑 Сменить мастер-пароль',
+    'cp.old.ph': 'Текущий мастер-пароль', 'cp.new.ph': 'Новый мастер-пароль', 'cp.repeat.ph': 'Повторите новый пароль',
+    'cp.hint': 'Все зашифрованные тела (enc:v1/v2/v3) будут перешифрованы под новый пароль; конверт vault.key.enc перепакуется. Прервать процесс невозможно — не закрывайте страницу.',
+    'cp.go': 'Сменить пароль', 'cp.fill': 'Заполните поля', 'cp.mismatch': 'Пароли не совпадают',
+    'cp.done': 'Мастер-пароль изменён (перешифровано тел: {n})',
+    'noteEncrypt.decrypt.title': 'Расшифровать заметку?', 'noteEncrypt.decrypt.text': 'Тело заметки «{t}» вернётся на диск в открытом виде. Требуется разлоченная сессия.',
+    'noteEncrypt.encrypt.title': 'Зашифровать заметку?', 'noteEncrypt.encrypt.text': 'Тело заметки «{t}» будет зашифровано на диске: enc:v2 при открытой сессии, односторонний enc:v3 — при запертой (если уже задан мастер-пароль).',
+    'noteEncrypt.decrypt.done': 'Заметка расшифрована', 'noteEncrypt.encrypt.done': 'Заметка зашифрована',
+    'err.prefix': 'Ошибка: {e}', 'err.encryptBase': 'Ошибка шифрования: {e}', 'err.decryptBase': 'Ошибка расшифровки: {e}',
+    'err.badPassword': 'Неверный пароль',
+    'lock.confirm.title': 'Запереть сессию?', 'lock.confirm.text': 'Тела зашифрованных заметок станут недоступны.',
+    'lock.done': 'Сессия заперта', 'lock.doneUnlock': 'Сессия разлочена',
+    'lock.enterPw': 'Введите пароль', 'lock.mismatch': 'Пароли не совпадают',
+    'bulkEnc.title': 'Зашифровать базу?', 'bulkEnc.text': 'Тела заметок уровней «{levels}» будут зашифрованы. Открытый текст удаляется с диска.',
+    'bulkEnc.done': 'Зашифровано тел: {n}', 'bulkDec.title': 'Расшифровать базу?', 'bulkDec.text': 'Тела заметок вернутся на диск в открытом виде.',
+    'bulkDec.done': 'Расшифровано тел: {n}', 'needSession': 'Сначала разлочьте сессию',
+    'vault.applied': 'Ключ .vault применён', 'vault.cleared': 'Ключ .vault очищен',
+    'editor.new': 'Новая заметка', 'editor.edit': 'Редактирование',
+    'editor.f.title': 'Заголовок', 'editor.f.body': 'Текст (Markdown)',
+    'editor.tabText': '✏️ Текст', 'editor.tabPreview': '👁 Превью',
+    'editor.locked': '🔒 Тело зашифровано. Не заполняйте поле текста (keep_body) — тело останется как есть.',
+    'editor.f.scope': 'Раздел', 'editor.f.project': 'Проект', 'editor.f.sens': 'Уровень допуска', 'editor.f.status': 'Статус',
+    'editor.f.tags': 'Теги (через запятую)', 'editor.additional': 'Дополнительно: ID и алиасы',
+    'editor.f.id': 'ID (пусто — из заголовка)', 'editor.f.aliases': 'Алиасы (через запятую)', 'editor.f.supersedes': 'Заменяет (supersedes, ID через запятую)',
+    'editor.save': '💾 Сохранить', 'editor.cancel': 'Отмена',
+    'save.fail': 'Ошибка сохранения: {e}', 'save.done': 'Сохранено',
+    'lang.toggle': 'Язык интерфейса',
+  },
+  en: {
+    'app.title': 'Skleroznik',
+    'search.ph': 'Search the knowledge base…', 'clear': 'Clear',
+    'lock.closed': '🔒 Locked', 'lock.until': '🔓 Until {time}',
+    'lock.title.open': 'Encryption session unlocked — click to lock', 'lock.title.closed': 'Click to unlock with password',
+    'lock.title.chip': 'Encryption session',
+    'gear.title': 'Database operations', 'newNote': '+ Note',
+    'bulkEncrypt': '🔐 Encrypt base', 'bulkDecrypt': '📄 Decrypt base',
+    'changePassword': '🔑 Change master password', 'audit': '📜 Access log',
+    'vault.ph': '🔑 .vault key (secrets)',
+    'vault.hint': 'Reveals {{secret:…}} in notes. Enter the key and press "Apply" — the open note reloads.',
+    'vaultApply': 'Apply key',
+    'mode.tree': 'Tree', 'mode.feed': 'Feed',
+    'showSecret': 'Show secret 🔒',
+    'showSecret.title': 'Restricted notes are hidden by default: enable to see them. Clients with default clearance (incl. agents) never see them regardless of this toggle.',
+    'chip.enc': '🔒 Encrypted', 'chip.enc.title': 'Only notes with encrypted bodies',
+    'chip.llm': '🤖 LLM Access', 'chip.llm.title': "Only notes with '🤖 LLM Access' enabled",
+    'chip.my': '👤 My notes', 'chip.my.title': 'Only notes created by you (not agents)',
+    'chip.ai': '🤖 From AI', 'chip.ai.title': 'Only notes created by agents via MCP',
+    'select': 'Select', 'exit': 'Exit', 'select.title': 'Multi-select mode: bulk operations over the list',
+    'resetFilters': 'Reset filters', 'resizer.title': 'Drag to resize',
+    'loading': 'Loading…', 'pickNote': 'Pick a note on the left',
+    'unlock.title': '🔓 Unlock session', 'fresh.title': '🔑 Set a new master password',
+    'fresh.warn': '⚠️ No encrypted notes yet — a new master password is being set.',
+    'pw.ph': 'Master password', 'pwRepeat.ph': 'Repeat password', 'showPw': 'Show password',
+    'cancel': 'Cancel', 'unlock.btn': 'Unlock', 'confirm.btn': 'Confirm', 'close': 'Close',
+    'f.all': 'All', 'f.verified': 'Verified', 'f.draft': 'Drafts', 'f.deprecated': 'Deprecated',
+    'reviewPreset': 'AI review ({n})', 'reviewPreset.title': 'Agent-created notes not yet verified',
+    'tagChip': 'Tag: {tag}', 'found': 'Found: {n}',
+    'bulk.selected': 'Selected: {n}',
+    'bulk.verify': '✓ Verify', 'bulk.verify.title': 'Promote selected to verified (static check)',
+    'bulk.deprecate': 'Deprecate', 'bulk.purge': '🗑️ Delete forever',
+    'bulk.nothing': 'Nothing selected',
+    'bulk.purge.title': 'Delete forever?', 'bulk.purge.text': '{n} note(s) will be deleted with all history versions — unrecoverable.',
+    'bulk.verified.done': 'Verified: {ok}', 'bulk.deprecated.done': 'Deprecated: {ok}',
+    'bulk.failed': ', failed: {n}', 'bulk.skipped': ', skipped: {n}',
+    'bulk.deleted': 'Deleted: {ok}', 'bulk.purged.void': 'Note deleted',
+    'group.general': 'General', 'group.add.title': 'New note in this group',
+    'group.rename.title': 'Rename project (all notes are moved)',
+    'rename.prompt': 'New name for project "{p}":',
+    'rename.fail': 'Rename failed: {e}', 'rename.done': 'Project renamed (moved notes: {n})',
+    'empty.none': 'Nothing here (check filters)', 'empty.results': 'No results', 'empty.searching': 'Searching…', 'empty.feed': 'Empty',
+    'empty.noDaemon': 'Daemon unreachable', 'daemon.unreachable': 'Daemon unreachable: {e}',
+    'feed.date': '🕒 By date', 'feed.popular': '🔥 Popular', 'feed.stale': '🕸 Unclaimed',
+    'search.fail': 'Search failed: {e}',
+    'copied': 'Copied', 'copy.fail': 'Copy failed', 'cb.copy': 'Copy',
+    'status.verified': 'verified', 'status.draft': 'draft', 'status.deprecated': 'deprecated',
+    'sens.public': 'public', 'sens.internal': 'internal', 'sens.confidential': 'confidential', 'sens.restricted': 'restricted',
+    'scope.system': 'System', 'scope.recipes': 'Recipes', 'scope.projects': 'Projects', 'scope.restricted': 'Restricted',
+    'scopeLabel.system': '📁 System', 'scopeLabel.recipes': '📁 Recipes', 'scopeLabel.projects': '📁 Projects', 'scopeLabel.restricted': '🔒 Restricted',
+    'stats.title': 'Stats: {reads} reads (AI: {mcp}, web: {ui}), edits: {edits}',
+    'stats.ai': 'AI', 'stats.me': 'me', 'stats.last': 'last:', 'stats.edits': '✏️ {n}',
+    'stats.reads': '👁 {n} (AI: {mcp} · me: {ui})',
+    'verifyNotes.title': 'Fact-checker remarks:',
+    'locked.body': 'The note body is encrypted.',
+    'locked.hint': 'Enter the master password — it unlocks the session and decrypts the note.',
+    'locked.pw.ph': 'Master password', 'locked.unlock': '🔓 Decrypt', 'locked.session': 'Full session…',
+    'locked.enterPw': 'Enter password',
+    'statusBtn.verified': '✓ Verify', 'statusBtn.draft': 'To draft', 'statusBtn.deprecated': 'Deprecate',
+    'llm.always': 'always', 'llm.session': 'session ⏱', 'llm.off': 'off',
+    'llm.btn': '🤖 LLM Access: {state}', 'llm.btn.title': 'off → session (RAM until lock) → always',
+    'supersedes.badge': '⤴ supersedes: {ids}', 'supersedes.title': 'Open the superseded note',
+    'badge.enc': '🔒 encrypted', 'badge.llm': '🤖 LLM access', 'badge.llm.session': ' (session)',
+    'badge.author.title': 'Author', 'badge.updatedBy.title': 'Last edited by',
+    'badge.changed': 'Updated: {time}', 'badge.path.title': 'Click to copy path',
+    'meta.tags': 'Tags: {tags}',
+    'btn.edit': '✏️ Edit', 'btn.verify': '🔍 Verify',
+    'btn.encrypt': '🔐 Encrypt note', 'btn.decrypt': '🔓 Decrypt note',
+    'btn.encrypt.title': 'Encrypt this note body on disk',
+    'btn.decrypt.title': 'Remove body encryption (unlocked session required)',
+    'btn.history': '🕒 History', 'btn.delete': '🗑️ Delete',
+    'secretHint': '🔑 The text contains encrypted secrets {{secret:…}}. Open the ⚙️ menu, enter the .vault key and press "Apply" — the note reloads.',
+    'backToList': '← Back to list',
+    'cardUnlock.ok': 'Session unlocked — note decrypted',
+    'llm.off.ok': 'LLM Access: off', 'llm.off.fail': 'Failed to disable LLM access',
+    'llm.session.ok': 'LLM Access: session ⏱ (RAM, until the lock)', 'llm.session.fail': 'Failed to grant session access',
+    'llm.always.ok': 'LLM Access: always on', 'llm.always.fail': 'Failed to enable LLM access: {e}',
+    'tagFilter': 'Tag filter: {tag}',
+    'dirty.title': 'Unsaved changes', 'dirty.text': 'The editor has unsaved changes. Leave without saving?',
+    'load.fail': 'Load error ({code}): {text}', 'load.403': ' — enable "Show secret 🔒".',
+    'status.fail': 'Failed to change status: {e}', 'status.done': 'Status: {s}',
+    'verify.fail': 'Verify failed: {e}',
+    'verify.pass': 'Check passed — status verified', 'verify.notes': 'Fact-checker remarks: {issues}',
+    'delete.title': 'Delete forever?', 'delete.text': '"{t}" will be deleted with all history versions — unrecoverable.',
+    'delete.fail': 'Delete failed: {e}', 'delete.done': 'Note deleted forever',
+    'hist.title': '🕒 Version history: {t}', 'hist.fail': 'History error: {e}',
+    'hist.empty': 'No versions yet — a snapshot is taken on every rewrite.',
+    'hist.preview': 'Preview', 'hist.restore': 'Roll the note back to this version',
+    'hist.encrypted': '🔒 The version body is encrypted — unlock the session and open the preview again.',
+    'hist.back': '← All versions',
+    'preview.fail': 'Preview error: {e}',
+    'restore.title': 'Restore version?', 'restore.text': 'Note "{t}" will be rolled back to the version of {f}. The current version goes to history.',
+    'restore.fail': 'Restore failed: {e}', 'restore.done': 'Version restored',
+    'audit.fail': 'Failed to load the log: {e}',
+    'audit.actor.ui.title': 'User action from the web UI', 'audit.actor.mcp.title': 'Agent action via MCP',
+    'audit.actor.ui': '👤 UI', 'audit.actor.mcp': '🤖 AI',
+    'audit.model.title': 'Model/client that performed the action',
+    'audit.note.title': 'Open note',
+    'log.title': '📜 Access log', 'log.shown': '📜 Access log ({shown} of {total})',
+    'log.back': '← To notes', 'log.refresh': '🔄 Refresh', 'log.limit': 'How many records to load',
+    'log.ph': 'Filter: note_id, action, model…', 'log.all': 'All',
+    'log.empty': 'Log is empty — no reads of confidential/restricted notes or mutations yet.',
+    'cp.title': '🔑 Change master password',
+    'cp.old.ph': 'Current master password', 'cp.new.ph': 'New master password', 'cp.repeat.ph': 'Repeat new password',
+    'cp.hint': 'All encrypted bodies (enc:v1/v2/v3) are re-encrypted under the new password; vault.key.enc is rewrapped. Do not close the page — the process cannot be interrupted.',
+    'cp.go': 'Change password', 'cp.fill': 'Fill in the fields', 'cp.mismatch': 'Passwords do not match',
+    'cp.done': 'Master password changed ({n} bodies rekeyed)',
+    'noteEncrypt.decrypt.title': 'Decrypt note?', 'noteEncrypt.decrypt.text': 'The body of "{t}" returns to disk in plain text. Unlocked session required.',
+    'noteEncrypt.encrypt.title': 'Encrypt note?', 'noteEncrypt.encrypt.text': 'The body of "{t}" will be encrypted on disk: enc:v2 with an open session, one-way enc:v3 with a locked one (if a master password is set).',
+    'noteEncrypt.decrypt.done': 'Note decrypted', 'noteEncrypt.encrypt.done': 'Note encrypted',
+    'err.prefix': 'Error: {e}', 'err.encryptBase': 'Encryption failed: {e}', 'err.decryptBase': 'Decryption failed: {e}',
+    'err.badPassword': 'Wrong password',
+    'lock.confirm.title': 'Lock the session?', 'lock.confirm.text': 'Encrypted note bodies will become unavailable.',
+    'lock.done': 'Session locked', 'lock.doneUnlock': 'Session unlocked',
+    'lock.enterPw': 'Enter password', 'lock.mismatch': 'Passwords do not match',
+    'bulkEnc.title': 'Encrypt the base?', 'bulkEnc.text': 'Bodies of the "{levels}" levels will be encrypted. Plain text is removed from disk.',
+    'bulkEnc.done': 'Encrypted bodies: {n}', 'bulkDec.title': 'Decrypt the base?', 'bulkDec.text': 'Note bodies return to disk in plain text.',
+    'bulkDec.done': 'Decrypted bodies: {n}', 'needSession': 'Unlock the session first',
+    'vault.applied': '.vault key applied', 'vault.cleared': '.vault key cleared',
+    'editor.new': 'New note', 'editor.edit': 'Editing',
+    'editor.f.title': 'Title', 'editor.f.body': 'Text (Markdown)',
+    'editor.tabText': '✏️ Text', 'editor.tabPreview': '👁 Preview',
+    'editor.locked': '🔒 Body encrypted. Do not fill the text field (keep_body) — the body stays as is.',
+    'editor.f.scope': 'Scope', 'editor.f.project': 'Project', 'editor.f.sens': 'Clearance', 'editor.f.status': 'Status',
+    'editor.f.tags': 'Tags (comma-separated)', 'editor.additional': 'Advanced: ID and aliases',
+    'editor.f.id': 'ID (empty — from title)', 'editor.f.aliases': 'Aliases (comma-separated)', 'editor.f.supersedes': 'Supersedes (IDs, comma-separated)',
+    'editor.save': '💾 Save', 'editor.cancel': 'Cancel',
+    'save.fail': 'Save failed: {e}', 'save.done': 'Saved',
+    'lang.toggle': 'Interface language',
+  },
+};
 
-    async function saveNote() {
+function t(key, vars) {
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.ru[key] || key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(v);
+  return s;
+}
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// applyI18n re-translates the static chrome: data-i18n (textContent),
+// data-i18n-ph (placeholder), data-i18n-title (title attribute).
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.title = t('app.title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  const btn = $('langBtn');
+  if (btn) btn.textContent = lang === 'ru' ? '🌐 EN' : '🌐 RU';
+  if ($('logo')) $('logo').textContent = '🧠 ' + t('app.title');
+  if ($('lockChip')) refreshLockChip();
+  renderBulkBar(); // "Выбрать" button + open bulk bar must follow the language too
+}
+// Inline onclick handlers run with the element in scope, so `lang` there
+// resolves to the element's own HTMLElement.lang property ("") — never read
+// the global in an attribute. This wrapper keeps the toggle out of the attribute.
+function toggleLang() {
+  setLang(lang === 'ru' ? 'en' : 'ru');
+}
+function setLang(l) {
+  lang = l;
+  LS_set('lang', l);
+  applyI18n();
+  if (auditView) { renderAuditPage(); return; } // log page: re-render, no reload
+  renderFilters();
+  renderList();
+  // Re-render the note view only when the editor is closed: while $('f_body')
+  // exists there may be unsaved text that a re-render would wipe.
+  if (activeNote && !$('f_body')) renderNote(activeNote);
+}
+
+function fmtTime(iso) {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    const loc = lang === 'en' ? 'en-US' : 'ru-RU';
+    const date = new Intl.DateTimeFormat(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
+    const time = new Intl.DateTimeFormat(loc, { hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    return date + ' ' + time;
+  } catch { return iso; }
+}
+
+/* ============================ toasts & confirm ============================ */
+function toast(text, type) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (type ? ' ' + type : '');
+  el.textContent = text;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+function showConfirm(title, text, onOk) {
+  $('confirmTitle').textContent = title;
+  $('confirmText').textContent = text;
+  confirmAction = onOk;
+  $('confirmModal').style.display = 'flex';
+}
+function closeConfirm() { $('confirmModal').style.display = 'none'; confirmAction = null; }
+$('confirmOk').addEventListener('click', () => { const fn = confirmAction; closeConfirm(); if (fn) fn(); });
+
+/* ============================ meta & data ============================ */
+async function loadMeta() { meta = await (await fetch('/api/meta')).json(); }
+async function loadTree() {
+  const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+  notes = await (await fetch('/api/tree?max_sensitivity=' + encodeURIComponent(maxSens))).json();
+}
+
+/* ============================ filters ============================ */
+const STATUS_LABELS = () => ({ verified: t('f.verified'), draft: t('f.draft'), deprecated: t('f.deprecated') });
+function activeFilterCount() {
+  return (filters.status ? 1 : 0) + (filters.llmOnly ? 1 : 0) +
+    (filters.encryptedOnly ? 1 : 0) + (filters.source ? 1 : 0) + (filters.tag ? 1 : 0);
+}
+function renderFilters() {
+  const chips = $('statusChips');
+  chips.innerHTML = '';
+  const mk = (label, value) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (filters.status === value ? ' active' : '');
+    b.textContent = label;
+    b.onclick = () => { filters.status = value; renderFilters(); renderList(); };
+    chips.appendChild(b);
+  };
+  mk(t('f.all'), '');
+  for (const st of ['verified', 'draft', 'deprecated']) mk(STATUS_LABELS()[st], st);
+  $('encChip').className = 'chip' + (filters.encryptedOnly ? ' active' : '');
+  $('llmChip').className = 'chip' + (filters.llmOnly ? ' active' : '');
+  $('sourceChip').className = 'chip' + (filters.source === 'human' ? ' active' : '');
+  $('aiChip').className = 'chip' + (filters.source === 'mcp' ? ' active' : '');
+  // Quick preset "На ревью от ИИ": agents' notes still in draft.
+  const rc = $('reviewChipWrap');
+  rc.innerHTML = '';
+  const reviewCount = notes.filter(n => (n.source || '') === 'mcp' && n.status === 'draft').length;
+  const reviewActive = filters.source === 'mcp' && filters.status === 'draft';
+  if (reviewCount > 0 || reviewActive) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (reviewActive ? ' active' : '');
+    b.title = t('reviewPreset.title');
+    b.textContent = t('reviewPreset', { n: reviewCount });
+    b.onclick = () => {
+      if (reviewActive) { filters.source = ''; filters.status = ''; }
+      else { filters.source = 'mcp'; filters.status = 'draft'; }
+      renderFilters(); renderList();
+    };
+    rc.appendChild(b);
+  }
+  const wrap = $('tagChipWrap');
+  wrap.innerHTML = '';
+  if (filters.tag) {
+    const b = document.createElement('button');
+    b.className = 'chip active';
+    b.innerHTML = escapeHtml(t('tagChip', { tag: filters.tag })) + ' <span class="x">×</span>';
+    b.onclick = () => { filters.tag = ''; renderFilters(); renderList(); };
+    wrap.appendChild(b);
+  }
+  const n = activeFilterCount();
+  $('resetFilters').style.display = n ? '' : 'none';
+  const visible = currentList().length;
+  $('foundCount').textContent = t('found', { n: visible });
+}
+function resetFilters() {
+  filters = { status: '', llmOnly: false, encryptedOnly: false, source: '', tag: '' };
+  renderFilters(); renderList();
+}
+$('resetFilters').addEventListener('click', resetFilters);
+$('llmChip').addEventListener('click', () => { filters.llmOnly = !filters.llmOnly; renderFilters(); renderList(); });
+$('encChip').addEventListener('click', async () => {
+  filters.encryptedOnly = !filters.encryptedOnly;
+  // Encrypted bodies hide with the secret toggle off — auto-enable it so the
+  // filter does not look like an empty result.
+  if (filters.encryptedOnly && !$('showSecret').checked) {
+    $('showSecret').checked = true;
+    LS_set('showSecret', true);
+    await loadTree();
+  }
+  renderList();
+});
+$('sourceChip').addEventListener('click', () => { filters.source = filters.source === 'human' ? '' : 'human'; renderFilters(); renderList(); });
+$('aiChip').addEventListener('click', () => { filters.source = filters.source === 'mcp' ? '' : 'mcp'; renderFilters(); renderList(); });
+
+function applyFilters(list) {
+  return list.filter(n => {
+    if (filters.status && n.status !== filters.status) return false;
+    if (filters.llmOnly && !(n.llm_access || n.session_llm)) return false;
+    if (filters.encryptedOnly && !n.body_encrypted) return false;
+    // "Мои" = всё, что не создано агентом: старые заметки и .md, написанные
+    // вручную, не имеют поля source и не должны пропадать из фильтра.
+    if (filters.source === 'human' && (n.source || '') === 'mcp') return false;
+    if (filters.source === 'mcp' && (n.source || '') !== 'mcp') return false;
+    if (filters.tag && !(n.tags || []).includes(filters.tag)) return false;
+    return true;
+  });
+}
+function currentList() { return applyFilters(notes); }
+
+/* ============================ tree & feed ============================ */
+const SCOPE_LABELS = () => ({ system: t('scopeLabel.system'), recipes: t('scopeLabel.recipes'), projects: t('scopeLabel.projects'), restricted: t('scopeLabel.restricted') });
+function scopeLabel(scope) { return SCOPE_LABELS()[scope] || '📁 ' + scope; }
+
+function noteRow(n) {
+  const div = document.createElement('div');
+  div.className = 'tree-note' + (activeNote && activeNote.id === n.id ? ' active' : '') + (n.status === 'deprecated' ? ' deprecated' : '');
+  const mini = (n.body_encrypted ? '🔒' : '') + (n.llm_access ? '🤖' : '');
+  div.innerHTML =
+    '<span class="dot ' + escapeHtml(n.status) + '"></span>' +
+    '<span class="title" title="' + escapeHtml(n.title) + '">' + escapeHtml(n.title) + '</span>' +
+    (mini ? '<span class="mini">' + mini + '</span>' : '');
+  div.onclick = () => loadNote(n.id);
+  if (selectMode) attachSelectCheckbox(div, n);
+  return div;
+}
+
+function attachSelectCheckbox(rowEl, n) {
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = selected.has(n.id);
+  cb.onclick = e => e.stopPropagation();
+  cb.onchange = () => { if (cb.checked) selected.add(n.id); else selected.delete(n.id); renderBulkBar(); };
+  rowEl.prepend(cb);
+}
+
+/* ============================ bulk operations ============================ */
+$('selectBtn').addEventListener('click', () => {
+  selectMode = !selectMode;
+  selected.clear();
+  renderBulkBar();
+  renderList(); // renderList already runs runSearch() for a non-empty query
+});
+
+function renderBulkBar() {
+  const bar = $('bulkBar');
+  $('selectBtn').textContent = selectMode ? t('exit') : t('select');
+  if (!selectMode) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  bar.innerHTML =
+    '<span style="align-self:center">' + escapeHtml(t('bulk.selected', { n: selected.size })) + '</span>' +
+    '<button onclick="bulkStatus(\'verified\')" title="' + escapeHtml(t('bulk.verify.title')) + '">' + escapeHtml(t('bulk.verify')) + '</button>' +
+    '<button onclick="bulkStatus(\'deprecated\')">' + escapeHtml(t('bulk.deprecate')) + '</button>' +
+    '<button class="danger" onclick="bulkPurge()">' + escapeHtml(t('bulk.purge')) + '</button>';
+}
+
+async function bulkStatus(status) {
+  if (!selected.size) { toast(t('bulk.nothing')); return; }
+  const ids = [...selected];
+  let ok = 0, fail = 0, skipped = 0;
+  for (const id of ids) {
+    try {
+      const res = await fetch('/api/note?id=' + encodeURIComponent(id) + '&max_sensitivity=restricted&notrack=1');
+      if (!res.ok) { skipped++; continue; }
+      const full = await res.json();
       const payload = {
-        id: document.getElementById('f_id').value.trim(),
-        title: document.getElementById('f_title').value.trim(),
-        scope: document.getElementById('f_scope').value,
-        project: document.getElementById('f_project').value.trim(),
-        sensitivity: document.getElementById('f_sens').value,
-        tags: document.getElementById('f_tags').value.split(',').map(s => s.trim()).filter(Boolean),
-        aliases: document.getElementById('f_aliases').value.split(',').map(s => s.trim()).filter(Boolean),
-        body: document.getElementById('f_body').value,
-        secret: document.getElementById('vaultSecret').value
+        id: full.id, title: full.title, scope: full.scope, project: full.project || '',
+        sensitivity: full.sensitivity, tags: full.tags || [], aliases: full.aliases || [],
+        status, body: full.body_locked ? '' : full.body, keep_body: !!full.body_locked,
+        secret: $('vaultSecret').value,
       };
-      const res = await fetch('/api/note', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+      const r2 = await fetch('/api/note', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
-      if (!res.ok) {
-        const errText = await res.text();
-        alert('Ошибка сохранения: ' + errText);
-        return;
+      if (r2.ok) ok++; else fail++;
+    } catch { fail++; }
+  }
+  await loadMeta(); await loadTree(); renderList();
+  if (activeNote && activeNote.id) await loadNote(activeNote.id, { force: true, noTrack: true });
+  let msg = status === 'verified' ? t('bulk.verified.done', { ok }) : t('bulk.deprecated.done', { ok });
+  if (fail) msg += t('bulk.failed', { n: fail });
+  if (skipped) msg += t('bulk.skipped', { n: skipped });
+  toast(msg, fail ? 'error' : 'ok');
+}
+
+async function bulkPurge() {
+  if (!selected.size) { toast(t('bulk.nothing')); return; }
+  const ids = [...selected];
+  showConfirm(t('bulk.purge.title'), t('bulk.purge.text', { n: ids.length }), async () => {
+    let ok = 0, fail = 0;
+    for (const id of ids) {
+      const res = await fetch('/api/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, purge: true, max_sensitivity: 'restricted' }),
+      });
+      res.ok ? ok++ : fail++;
+    }
+    selected.clear();
+    await loadMeta(); await loadTree(); renderList();
+    // Only clear the viewer when the open note itself was purged — an open
+    // note that survived the bulk delete must stay on screen and just reload.
+    const activeDeleted = activeNote && ids.includes(activeNote.id);
+    if (activeDeleted) {
+      activeNote = null;
+      $('viewer').innerHTML =
+        '<div class="note-content"><button class="back-btn" onclick="showList()">' + escapeHtml(t('backToList')) + '</button><div class="empty">' + escapeHtml(t('bulk.purged.void')) + '</div></div>';
+      showList(); // mobile: do not strand the user on an empty viewer
+      history.replaceState(null, '', '/');
+    } else if (activeNote && activeNote.id) {
+      await loadNote(activeNote.id, { force: true, noTrack: true });
+    }
+    toast(t('bulk.deleted', { ok }) + (fail ? t('bulk.failed', { n: fail }) : ''), fail ? 'error' : 'ok');
+  });
+}
+
+function makeGroup(label, id, count, sub, onAdd, expandedSet, renameInfo) {
+  const open = expandedSet.has(id);
+  const wrap = document.createElement('div');
+  const title = document.createElement('div');
+  title.className = 'tree-group-title' + (sub ? ' tree-sub-title' : '');
+  title.innerHTML = '<span>' + escapeHtml(label) + '</span><span class="cnt">(' + count + ')</span>';
+  if (onAdd) {
+    const add = document.createElement('button');
+    add.className = 'add'; add.textContent = '+'; add.title = t('group.add.title');
+    add.onclick = (e) => { e.stopPropagation(); openEditor(null, { scope: onAdd.scope, project: onAdd.project }); };
+    title.appendChild(add);
+  }
+  if (renameInfo) {
+    const ren = document.createElement('button');
+    ren.className = 'add'; ren.textContent = '✏️'; ren.title = t('group.rename.title');
+    ren.onclick = (e) => { e.stopPropagation(); renameProject(renameInfo.scope, renameInfo.project); };
+    title.appendChild(ren);
+  }
+  title.onclick = () => {
+    const set = new Set(LS_get('expanded', []));
+    if (set.has(id)) set.delete(id); else set.add(id);
+    LS_set('expanded', [...set]);
+    renderList();
+  };
+  wrap.appendChild(title);
+  return { wrap, open };
+}
+
+async function renameProject(scope, project) {
+  const newName = prompt(t('rename.prompt', { p: project }), project);
+  if (!newName || newName.trim() === project) return;
+  const res = await fetch('/api/project/rename', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope, project, new_name: newName.trim() }),
+  });
+  if (!res.ok) { toast(t('rename.fail', { e: await res.text() }), 'error'); return; }
+  const d = await res.json();
+  await loadTree(); renderList();
+  if (activeNote && activeNote.id) await loadNote(activeNote.id, { force: true, noTrack: true });
+  toast(t('rename.done', { n: d.moved }), 'ok');
+}
+
+function renderTree(listEl) {
+  listEl.innerHTML = '';
+  const list = applyFilters(notes);
+  if (!list.length) { listEl.innerHTML = '<div class="empty">' + escapeHtml(t('empty.none')) + '</div>'; return; }
+
+  // First visit (no saved state): expand all groups so notes are visible
+  // immediately; afterwards the user's collapse/expand choices persist.
+  let expanded;
+  const savedState = localStorage.getItem('sklr.expanded');
+  if (savedState === null) {
+    expanded = new Set(list.map(n => 'scope:' + n.scope)
+      .concat(list.filter(n => n.project).map(n => 'proj:' + n.scope + '/' + n.project)));
+    LS_set('expanded', [...expanded]);
+  } else {
+    try { expanded = new Set(JSON.parse(savedState)); }
+    catch { expanded = new Set(); }
+  }
+
+  const groupOrder = ['system', 'recipes', 'projects', 'restricted'];
+  const scopes = [...new Set(list.map(n => n.scope))]
+    .sort((a, b) => (groupOrder.indexOf(a) + 1 || 99) - (groupOrder.indexOf(b) + 1 || 99));
+
+  for (const scope of scopes) {
+    const items = list.filter(n => n.scope === scope);
+    const g = makeGroup(scopeLabel(scope), 'scope:' + scope, items.length, false, null, expanded);
+    listEl.appendChild(g.wrap);
+    if (!expanded.has('scope:' + scope)) continue;
+
+    const withProj = items.filter(n => n.project);
+    const general = items.filter(n => !n.project);
+    const projects = [...new Set(withProj.map(n => n.project))];
+
+    for (const proj of projects) {
+      const pid = 'proj:' + scope + '/' + proj;
+      const pg = makeGroup('📦 ' + proj, pid, items.filter(x => x.project === proj).length, true,
+        { scope: scope, project: proj }, expanded, { scope: scope, project: proj });
+      listEl.appendChild(pg.wrap);
+      if (!expanded.has(pid)) continue;
+      for (const n of withProj.filter(x => x.project === proj)) listEl.appendChild(noteRow(n));
+    }
+    if (general.length) {
+      if (projects.length) {
+        const gid = 'general:' + scope;
+        const gg = makeGroup(t('group.general'), gid, general.length, true, null, expanded);
+        listEl.appendChild(gg.wrap);
+        if (!expanded.has(gid)) continue;
+        for (const n of general) listEl.appendChild(noteRow(n));
+      } else {
+        for (const n of general) listEl.appendChild(noteRow(n));
       }
-      const saved = await res.json();
-      await loadProjects();
-      await doSearch();
-      await loadNote(saved.id);
     }
+  }
+}
 
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
+// Feed sort modes: date (default), popular (most-read first), unclaimed
+// (never read AND never edited on top, oldest first — weeding fodder for the
+// bulk "Выбрать → 🗑️ Удалить насовсем" flow).
+let feedSort = LS_get('feedSort') || 'date';
+const FEED_SORTS = () => ({ date: t('feed.date'), popular: t('feed.popular'), stale: t('feed.stale') });
+function setFeedSort(m) {
+  feedSort = m;
+  LS_set('feedSort', m);
+  renderList();
+}
+function feedSortBar() {
+  return '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:2px 0 10px">' +
+    Object.entries(FEED_SORTS()).map(([k, label]) =>
+      '<button class="chip' + (feedSort === k ? ' active' : '') + '" onclick="setFeedSort(\'' + k + '\')">' + label + '</button>'
+    ).join('') + '</div>';
+}
+function renderFeed(listEl) {
+  const list = applyFilters(notes).slice();
+  if (feedSort === 'popular') {
+    list.sort((a, b) => ((b.read_count || 0) - (a.read_count || 0)) || (b.updated_at || '').localeCompare(a.updated_at || ''));
+  } else if (feedSort === 'stale') {
+    const untouched = list.filter(n => !(n.read_count || 0) && !(n.edit_count || 0))
+      .sort((a, b) => (a.updated_at || '').localeCompare(b.updated_at || ''));
+    const rest = list.filter(n => (n.read_count || 0) || (n.edit_count || 0))
+      .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+    list.length = 0;
+    list.push(...untouched, ...rest);
+  } else {
+    list.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  }
+  listEl.innerHTML = feedSortBar();
+  if (!list.length) { listEl.innerHTML += '<div class="empty">' + escapeHtml(t('empty.feed')) + '</div>'; return; }
+  for (const n of list) listEl.appendChild(noteRow(n));
+}
 
-    document.getElementById('q').addEventListener('input', () => doSearch());
-    document.getElementById('scopeFilter').addEventListener('change', () => doSearch());
-    document.getElementById('projectFilter').addEventListener('change', () => doSearch());
-    document.getElementById('sensFilter').addEventListener('change', async () => {
-      await loadProjects();
-      await doSearch();
+/* ============================ search ============================ */
+$('q').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 200);
+});
+$('qClear').addEventListener('click', () => { $('q').value = ''; runSearch(); });
+
+function mergeTreeMeta(results) {
+  const byId = {};
+  for (const n of notes) byId[n.id] = n;
+  return results.map(r => Object.assign({}, r, {
+    body_encrypted: byId[r.id] ? byId[r.id].body_encrypted : false,
+    llm_access: byId[r.id] ? byId[r.id].llm_access : false,
+  }));
+}
+
+async function runSearch() {
+  const q = $('q').value.trim();
+  $('qClear').style.display = q ? '' : 'none';
+  if (!q) { renderList(); return; }
+  if (searchController) searchController.abort();
+  searchController = new AbortController();
+  const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+  const params = new URLSearchParams({
+    q, max_sensitivity: maxSens,
+    // 'all' keeps deprecated notes visible in search, matching the tree/feed.
+    status: filters.status || 'all', tag: filters.tag,
+    encrypted: filters.encryptedOnly ? '1' : '',
+    llm_only: filters.llmOnly ? '1' : '',
+    source: filters.source,
+    limit: 100,
+  });
+  try {
+    const res = await fetch('/api/search?' + params.toString(), { signal: searchController.signal });
+    if (!res.ok) throw new Error(await res.text());
+    let results = await res.json(); // encrypted/llm/source filters applied server-side
+    results = mergeTreeMeta(results);
+    $('foundCount').textContent = t('found', { n: results.length });
+    $('resetFilters').style.display = activeFilterCount() ? '' : 'none';
+    renderSearchResults(results);
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(t('search.fail', { e: e.message }), 'error');
+  }
+}
+
+function renderSearchResults(results) {
+  const listEl = $('list');
+  listEl.innerHTML = '';
+  if (!results.length) { listEl.innerHTML = '<div class="empty">' + escapeHtml(t('empty.results')) + '</div>'; return; }
+  for (const n of results) {
+    const div = document.createElement('div');
+    div.className = 'tree-note' + (activeNote && activeNote.id === n.id ? ' active' : '') + (n.status === 'deprecated' ? ' deprecated' : '');
+    div.style.height = 'auto';
+    div.style.padding = '5px 8px';
+    div.style.whiteSpace = 'normal';
+    div.innerHTML =
+      '<div style="min-width:0">' +
+        '<div style="display:flex;gap:6px;align-items:center">' +
+          '<span class="dot ' + escapeHtml(n.status) + '"></span>' +
+          '<span class="title" style="flex:1;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(n.title) + '</span>' +
+          (n.body_encrypted ? '<span class="mini">🔒</span>' : '') + (n.llm_access ? '<span class="mini">🤖</span>' : '') +
+        '</div>' +
+        '<div style="color:var(--muted);font-size:11.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' +
+          escapeHtml(n.snippet || '') +
+        '</div>' +
+        '<div style="color:var(--muted);font-size:11px">' + escapeHtml(n.scope) + (n.project ? ' / ' + escapeHtml(n.project) : '') + '</div>' +
+      '</div>';
+    div.onclick = () => loadNote(n.id);
+    if (selectMode) attachSelectCheckbox(div, n);
+    listEl.appendChild(div);
+  }
+}
+
+function renderList() {
+  renderFilters();
+  const q = $('q').value.trim();
+  const listEl = $('list');
+  if (q) { listEl.innerHTML = '<div class="empty">' + escapeHtml(t('empty.searching')) + '</div>'; runSearch(); return; }
+  if (mode === 'feed') { renderFeed(listEl); return; }
+  renderTree(listEl);
+}
+
+/* ============================ safe markdown ============================ */
+const copyCodeBlocks = []; // renderNoteBody fills it; the copy buttons read by index
+
+function renderNoteBody(src) {
+  copyCodeBlocks.length = 0;
+  const codeBlocks = copyCodeBlocks;
+  let text = String(src == null ? '' : src).replace(/```([\w+#.-]*)\r?\n([\s\S]*?)```/g, (m, lang, code) => {
+    codeBlocks.push({ lang, code });
+    return '\x00CB' + (codeBlocks.length - 1) + '\x00';
+  });
+  text = escapeHtml(text);
+
+  const lines = text.split('\n');
+  const out = [];
+  let listType = null;
+  let tableBuf = [];
+  const flushList = () => { if (listType) { out.push(listType === 'ul' ? '</ul>' : '</ol>'); listType = null; } };
+  const flushTable = () => {
+    if (!tableBuf.length) return;
+    const rows = tableBuf.filter(r => !/^\s*\|?[\s:|-]+\|?\s*$/.test(r));
+    out.push('<table>');
+    rows.forEach((row, i) => {
+      const cells = row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim());
+      out.push('<tr>' + cells.map(c => (i === 0 ? '<th>' : '<td>') + inlineMd(c) + '</td>').join('') + '</tr>');
     });
+    out.push('</table>');
+    tableBuf = [];
+  };
+  function inlineMd(s) {
+    // Links first, via placeholders: otherwise * and _ inside URLs get
+    // mangled by the emphasis rules below.
+    const links = [];
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, txt, url) => {
+      links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + txt + '</a>');
+      return '\x00LK' + (links.length - 1) + '\x00';
+    });
+    // Internal wiki links: [[note-id]] and skleroznik://note/<id> open the
+    // note in this UI instead of navigating away.
+    s = s.replace(/\[\[([a-z0-9а-яё_-]+)\]\]/gi, (m, id) => {
+      links.push('<a href="#" class="wikilink" data-note="' + id + '">' + id + '</a>');
+      return '\x00LK' + (links.length - 1) + '\x00';
+    });
+    s = s.replace(/skleroznik:\/\/note\/([a-z0-9а-яё_-]+)/gi, (m, id) => {
+      links.push('<a href="#" class="wikilink" data-note="' + id + '">note: ' + id + '</a>');
+      return '\x00LK' + (links.length - 1) + '\x00';
+    });
+    s = s
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    return s.replace(/\x00LK(\d+)\x00/g, (m, i) => links[+i]);
+  }
+  function codeBlockHtml(cb) {
+    const codeLang = escapeHtml(cb.lang || (lang === 'en' ? 'text' : 'текст'));
+    const idx = codeBlocks.indexOf(cb);
+    return '<div class="codeblock"><div class="cb-head"><span>' + codeLang + '</span>' +
+      '<button class="cb-copy" onclick="copyCode(' + idx + ')">' + escapeHtml(t('cb.copy')) + '</button></div>' +
+      '<pre><code>' + escapeHtml(cb.code) + '</code></pre></div>';
+  }
 
-    loadProjects().then(() => doSearch());
-  </script>
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\s+$/, '');
+    if (/^\s*\|.*\|\s*$/.test(line)) { flushList(); tableBuf.push(line); continue; }
+    flushTable();
+    const cb = line.match(/^\x00CB(\d+)\x00\s*$/);
+    if (cb) { flushList(); out.push(codeBlockHtml(codeBlocks[+cb[1]])); continue; }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flushList(); out.push('<h' + h[1].length + '>' + inlineMd(h[2]) + '</h' + h[1].length + '>'); continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(line)) { flushList(); out.push('<hr>'); continue; }
+    const bq = line.match(/^&gt;\s?(.*)$/);
+    if (bq) { flushList(); out.push('<blockquote>' + inlineMd(bq[1]) + '</blockquote>'); continue; }
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    const task = ul && ul[1].match(/^\[([ xX])\]\s+(.*)$/);
+    if (task) {
+      flushList();
+      const done = task[1] !== ' ';
+      out.push('<div class="task' + (done ? ' done' : '') + '"><input type="checkbox" disabled' + (done ? ' checked' : '') + '><span>' + inlineMd(task[2]) + '</span></div>');
+      continue;
+    }
+    if (ul) { if (listType !== 'ul') { flushList(); out.push('<ul>'); listType = 'ul'; } out.push('<li>' + inlineMd(ul[1]) + '</li>'); continue; }
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ol) { if (listType !== 'ol') { flushList(); out.push('<ol>'); listType = 'ol'; } out.push('<li>' + inlineMd(ol[1]) + '</li>'); continue; }
+    flushList();
+    if (line.trim() === '') continue;
+    out.push('<p>' + inlineMd(line) + '</p>');
+  }
+  flushList(); flushTable();
+  return out.join('\n');
+}
+
+function copyCode(idx) {
+  if (!copyCodeBlocks[idx]) return;
+  navigator.clipboard.writeText(copyCodeBlocks[idx].code)
+    .then(() => toast(t('copied'), 'ok'))
+    .catch(() => toast(t('copy.fail'), 'error'));
+}
+
+const STATUS_RU = () => ({ verified: t('status.verified'), draft: t('status.draft'), deprecated: t('status.deprecated') });
+const SENS_RU = () => ({ public: t('sens.public'), internal: t('sens.internal'), confidential: t('sens.confidential'), restricted: t('sens.restricted') });
+const SCOPE_NAMES = () => ({ system: t('scope.system'), recipes: t('scope.recipes'), projects: t('scope.projects'), restricted: t('scope.restricted') });
+function scopeName(scope) { return SCOPE_NAMES()[scope] || scope; }
+
+// statsBadge renders the compact read/edit counter badge for a note card:
+// 👁 14 (ИИ: 9 · я: 5) · ✏️ 3 · посл: 29.11 10:00 (claude-sonnet). Hidden for
+// notes nobody has read or edited yet.
+function statsBadge(n) {
+  const reads = (n.read_count || (n.ui_reads || 0) + (n.mcp_reads || 0));
+  if (!reads && !(n.edit_count || 0)) return '';
+  const parts = [];
+  if (reads) {
+    let s = '👁 ' + reads;
+    if (n.mcp_reads || n.ui_reads) {
+      s += ' (' + t('stats.ai') + ': ' + (n.mcp_reads || 0) + ' · ' + t('stats.me') + ': ' + (n.ui_reads || 0) + ')';
+    }
+    parts.push(s);
+  }
+  if (n.edit_count) parts.push(t('stats.edits', { n: n.edit_count }));
+  let tail = '';
+  if (n.last_read_at) {
+    tail = t('stats.last') + ' ' + escapeHtml(fmtTime(n.last_read_at));
+    if (n.last_read_by) tail += ' (' + escapeHtml(n.last_read_by) + ')';
+  }
+  const title = t('stats.title', { reads, mcp: n.mcp_reads || 0, ui: n.ui_reads || 0, edits: n.edit_count || 0 });
+  return '<span class="badge" title="' + escapeHtml(title) + '">' + parts.join(' · ') + (tail ? (parts.length ? ' · ' : '') + tail : '') + '</span>';
+}
+
+function renderNote(n) {
+  const viewer = $('viewer');
+  editorDirty = false;
+  const warn = (n.verification_notes || []).length
+    ? '<div class="alert-box"><strong>' + escapeHtml(t('verifyNotes.title')) + '</strong><br>' + n.verification_notes.map(escapeHtml).join('<br>') + '</div>'
+    : '';
+  // Locked body: decrypt right here — the password opens the whole session
+  // and the note re-renders decrypted, no modal detour.
+  const lockedCard = n.body_locked
+    ? '<div class="locked-card"><div class="big">🔒</div><div>' + escapeHtml(t('locked.body')) + '</div>' +
+      '<div style="margin-top:4px;color:var(--muted)">' + escapeHtml(t('locked.hint')) + '</div>' +
+      '<div class="pw-wrap" style="margin-top:12px;max-width:320px;margin-left:auto;margin-right:auto">' +
+        '<input id="cardPassword" type="password" placeholder="' + escapeHtml(t('locked.pw.ph')) + '" autocomplete="current-password">' +
+        '<button class="eye" id="cardEye" title="' + escapeHtml(t('showPw')) + '">👁</button>' +
+      '</div>' +
+      '<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+        '<button class="primary" id="cardUnlockBtn">' + escapeHtml(t('locked.unlock')) + '</button>' +
+        '<button onclick="openLockModal()">' + escapeHtml(t('locked.session')) + '</button>' +
+      '</div>' +
+      '<p id="cardError" class="err"></p></div>'
+    : '';
+  const statusButtons = [];
+  if (n.status !== 'verified' && !n.body_locked) statusButtons.push('<button onclick="setNoteStatus(\'verified\')">' + escapeHtml(t('statusBtn.verified')) + '</button>');
+  if (n.status !== 'draft') statusButtons.push('<button onclick="setNoteStatus(\'draft\')">' + escapeHtml(t('statusBtn.draft')) + '</button>');
+  if (n.status !== 'deprecated') statusButtons.push('<button onclick="setNoteStatus(\'deprecated\')">' + escapeHtml(t('statusBtn.deprecated')) + '</button>');
+  const tags = (n.tags || []).map(t =>
+    '<span class="badge clickable" data-tag="' + escapeHtml(t) + '">' + escapeHtml(t) + '</span>').join('');
+  const llmState = n.llm_access ? 'always' : (n.session_llm ? 'session' : 'off');
+  const llmLabel = llmState === 'always' ? t('llm.always') : llmState === 'session' ? t('llm.session') : t('llm.off');
+  const superseded = (n.supersedes || []).length
+    ? (n.supersedes || []).map(id =>
+        '<span class="badge clickable" data-note="' + escapeHtml(id) + '" title="' + escapeHtml(t('supersedes.title')) + '">' + escapeHtml(t('supersedes.badge', { ids: id })) + '</span>').join('')
+    : '';
+  setTimeout(() => { // wire clicks after innerHTML assignment
+    viewer.querySelectorAll('.note-meta .badge.clickable').forEach(el => {
+      if (el.dataset.tag !== undefined) el.onclick = () => filterByTag(el.dataset.tag);
+      else if (el.dataset.note !== undefined) el.onclick = () => loadNote(el.dataset.note);
+      else if (el.dataset.copy !== undefined) el.onclick = () => copyText(el.dataset.copy);
+    });
+    viewer.querySelectorAll('a.wikilink').forEach(el => {
+      el.onclick = e => { e.preventDefault(); loadNote(el.dataset.note); };
+    });
+    if ($('cardPassword')) {
+      const eye = $('cardEye'), pw = $('cardPassword');
+      eye.onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; pw.focus(); };
+      pw.addEventListener('keydown', e => { if (e.key === 'Enter') cardUnlock(); });
+      $('cardUnlockBtn').onclick = cardUnlock;
+    }
+  }, 0);
+
+  const secretHint = (n.body && n.body.indexOf('{{secret:') !== -1)
+    ? '<div class="alert-box">' + escapeHtml(t('secretHint')) + '</div>'
+    : '';
+  viewer.innerHTML =
+    '<div class="note-content">' +
+      '<button class="back-btn" onclick="showList()">' + escapeHtml(t('backToList')) + '</button>' +
+      '<h1 class="note-title">' + escapeHtml(n.title) + '</h1>' +
+      '<div class="note-meta">' +
+        '<span class="badge">' + escapeHtml(scopeName(n.scope)) + (n.project ? ' / ' + escapeHtml(n.project) : '') + '</span>' +
+        '<span class="badge ' + escapeHtml(n.status) + '">' + escapeHtml(STATUS_RU()[n.status] || n.status) + '</span>' +
+        '<span class="badge' + (n.sensitivity === 'restricted' ? ' restricted' : '') + '">' + escapeHtml(SENS_RU()[n.sensitivity] || n.sensitivity) + '</span>' +
+        (n.body_encrypted ? '<span class="badge">' + escapeHtml(t('badge.enc')) + '</span>' : '') +
+        ((n.llm_access || n.session_llm) ? '<span class="badge">' + escapeHtml(t('badge.llm')) + (n.session_llm && !n.llm_access ? t('badge.llm.session') : '') + '</span>' : '') +
+        superseded +
+        '<span class="badge clickable" title="' + escapeHtml(t('badge.path.title')) + '" data-copy="' + escapeHtml(n.rel_path) + '">📄 ' + escapeHtml(n.rel_path) + '</span>' +
+        (n.author ? '<span class="badge" title="' + escapeHtml(t('badge.author.title')) + (n.client ? ' (' + escapeHtml(n.client) + ')' : '') + '">✍️ ' + escapeHtml(n.author) + (n.client && n.client !== 'web-ui' ? ' <span style="opacity:.65">(' + escapeHtml(n.client) + ')</span>' : '') + '</span>' : '') +
+        (n.updated_by && (!n.author || n.updated_by !== n.author) ? '<span class="badge" title="' + escapeHtml(t('badge.updatedBy.title')) + '">✏️ ' + escapeHtml(n.updated_by) + '</span>' : '') +
+        statsBadge(n) +
+        '<span class="badge">' + escapeHtml(t('badge.changed', { time: fmtTime(n.updated_at) })) + '</span>' +
+      '</div>' +
+      (tags ? '<div class="note-meta">' + escapeHtml(t('meta.tags', { tags: '' })) + tags + '</div>' : '') +
+      '<div class="note-actions">' +
+        '<button onclick="openEditor(activeNote)">' + escapeHtml(t('btn.edit')) + '</button>' +
+        '<button onclick="verifyNote(activeNote.id)">' + escapeHtml(t('btn.verify')) + '</button>' +
+        statusButtons.join('') +
+        '<button onclick="cycleLLM(activeNote)" title="' + escapeHtml(t('llm.btn.title')) + '">' + escapeHtml(t('llm.btn', { state: llmLabel })) + '</button>' +
+        '<button onclick="toggleNoteEncryption()" title="' + escapeHtml(n.body_encrypted ? t('btn.decrypt.title') : t('btn.encrypt.title')) + '">' + (n.body_encrypted ? escapeHtml(t('btn.decrypt')) : escapeHtml(t('btn.encrypt'))) + '</button>' +
+        '<button onclick="openHistory()">' + escapeHtml(t('btn.history')) + '</button>' +
+        '<button class="danger" onclick="deleteNote(activeNote.id)">' + escapeHtml(t('btn.delete')) + '</button>' +
+      '</div>' +
+      warn + lockedCard + secretHint +
+      (n.body_locked ? '' : '<div class="markdown-body">' + renderNoteBody(n.body) + '</div>') +
+    '</div>';
+}
+
+// cardUnlock: inline decrypt from the locked card — opens the session with
+// the typed password and re-renders the note.
+async function cardUnlock() {
+  const pw = $('cardPassword').value;
+  if (!pw) { $('cardError').textContent = t('locked.enterPw'); return; }
+  const res = await fetch('/api/unlock', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pw }),
+  });
+  if (!res.ok) { $('cardError').textContent = await res.text(); return; }
+  sessionUnlocked = true;
+  await refreshLockChip();
+  await loadMeta();
+  await loadTree(); renderList();
+  await loadNote(activeNote.id, { force: true });
+  toast(t('cardUnlock.ok'), 'ok');
+}
+
+// cycleLLM: off → session-only (RAM grant, dies with the lock) → always.
+async function cycleLLM(n) {
+  const st = n.llm_access ? 'always' : (n.session_llm ? 'session' : 'off');
+  const next = st === 'off' ? 'session' : st === 'session' ? 'always' : 'off';
+  const post = (url, body) => fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (next === 'off') {
+    const r1 = await post('/api/session-llm', { id: n.id, allowed: false });
+    const r2 = await post('/api/llm-access', { id: n.id, allowed: false });
+    if (!r1.ok || !r2.ok) { toast(t('llm.off.fail'), 'error'); return; }
+    toast(t('llm.off.ok'), 'ok');
+  } else if (next === 'session') {
+    // Only reset the persistent flag when it is actually on: an extra
+    // llm-access write would create a needless .history snapshot.
+    if (n.llm_access) {
+      const r2 = await post('/api/llm-access', { id: n.id, allowed: false });
+      if (!r2.ok) { toast(t('llm.session.fail'), 'error'); return; }
+    }
+    const r1 = await post('/api/session-llm', { id: n.id, allowed: true });
+    if (!r1.ok) { toast(t('llm.session.fail'), 'error'); return; }
+    toast(t('llm.session.ok'), 'ok');
+  } else {
+    const r2 = await post('/api/llm-access', { id: n.id, allowed: true });
+    if (!r2.ok) { toast(t('llm.always.fail', { e: await r2.text() }), 'error'); return; }
+    toast(t('llm.always.ok'), 'ok');
+  }
+  n.llm_access = next === 'always';
+  n.session_llm = next === 'session';
+  await loadTree(); renderList();
+  renderNote(n);
+}
+
+function filterByTag(tag) {
+  filters.tag = tag;
+  if ($('q').value.trim()) { $('q').value = ''; runSearch(); } else renderList();
+  toast(t('tagFilter', { tag }));
+}
+
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => toast(t('copied'), 'ok')).catch(() => toast(t('copy.fail'), 'error'));
+}
+
+/* ============================ note loading & status ============================ */
+async function loadNote(id, opts) {
+  opts = opts || {};
+  // Unsaved editor changes: warn before switching notes (bypass with force).
+  if (editorDirty && !opts.force && $('f_body')) {
+    showConfirm(t('dirty.title'), t('dirty.text'), () => loadNote(id, { force: true, deeplink: opts.deeplink }));
+    return;
+  }
+  const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+  const headers = {};
+  const vs = $('vaultSecret').value;
+  if (vs) headers['X-Vault-Secret'] = vs;
+  const res = await fetch('/api/note?id=' + encodeURIComponent(id) + '&max_sensitivity=' + encodeURIComponent(maxSens) + (opts.noTrack ? '&notrack=1' : ''), { headers });
+  if (!res.ok) {
+    // A direct ?note=<id> click from an agent's chat must not dead-end on 403:
+    // auto-enable the secret toggle and retry once.
+    if (res.status === 403 && !opts.forceSecret && !$('showSecret').checked && opts.deeplink) {
+      $('showSecret').checked = true;
+      LS_set('showSecret', true);
+      await loadMeta(); await loadTree(); renderFilters(); renderList();
+      return loadNote(id, { force: opts.force, deeplink: true, forceSecret: true });
+    }
+    const text = await res.text();
+    toast(t('load.fail', { code: res.status, text }) + (res.status === 403 ? t('load.403') : ''), 'error');
+    return;
+  }
+  activeNote = await res.json();
+  editorDirty = false;
+  history.replaceState(null, '', '/?note=' + encodeURIComponent(activeNote.id));
+  document.body.classList.remove('show-list'); // mobile: switch to the note view
+  renderList();
+  renderNote(activeNote);
+  // Deep link to an encrypted note: put the cursor straight into the password field.
+  if (activeNote.body_locked && opts.deeplink && $('cardPassword')) $('cardPassword').focus();
+}
+
+async function setNoteStatus(status) {
+  if (!activeNote) return;
+  const n = activeNote;
+  const payload = {
+    id: n.id, title: n.title, scope: n.scope, project: n.project,
+    sensitivity: n.sensitivity, tags: n.tags || [], aliases: n.aliases || [],
+    status: status, secret: $('vaultSecret').value,
+    body: n.body_locked ? '' : n.body,
+    keep_body: !!n.body_locked,
+  };
+  const res = await fetch('/api/note', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) { toast(t('status.fail', { e: await res.text() }), 'error'); return; }
+  activeNote = await res.json();
+  await loadTree(); renderList(); renderNote(activeNote);
+  toast(t('status.done', { s: status }), 'ok');
+}
+
+async function verifyNote(id) {
+  const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+  const res = await fetch('/api/verify?id=' + encodeURIComponent(id) + '&max_sensitivity=' + encodeURIComponent(maxSens), { method: 'POST' });
+  if (!res.ok) { toast(t('verify.fail', { e: await res.text() }), 'error'); return; }
+  const data = await res.json();
+  await loadNote(id); await loadTree(); renderList();
+  toast(data.passed_static ? t('verify.pass') : t('verify.notes', { issues: (data.issues || []).join('; ') }), data.passed_static ? 'ok' : 'error');
+}
+
+async function deleteNote(id) {
+  const title = activeNote && activeNote.id === id ? activeNote.title : id;
+  showConfirm(t('delete.title'), t('delete.text', { t: title }), async () => {
+    const res = await fetch('/api/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, purge: true, max_sensitivity: 'restricted' }),
+    });
+    if (!res.ok) { toast(t('delete.fail', { e: await res.text() }), 'error'); return; }
+    activeNote = null;
+    $('viewer').innerHTML =
+      '<div class="note-content"><button class="back-btn" onclick="showList()">' + escapeHtml(t('backToList')) + '</button><div class="empty">' + escapeHtml(t('bulk.purged.void')) + '</div></div>';
+    showList(); // mobile: do not strand the user on an empty viewer
+    await loadMeta(); await loadTree(); renderList();
+    history.replaceState(null, '', '/');
+    toast(t('delete.done'), 'ok');
+  });
+}
+
+/* ============================ history / audit / info modal ============================ */
+function closeInfo() { $('infoModal').style.display = 'none'; }
+
+async function openHistory() {
+  $('gearMenu').classList.remove('open');
+  const n = activeNote;
+  if (!n) return;
+  const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+  let data;
+  try {
+    const res = await fetch('/api/history?id=' + encodeURIComponent(n.id) + '&max_sensitivity=' + encodeURIComponent(maxSens));
+    if (!res.ok) { toast(t('hist.fail', { e: await res.text() }), 'error'); return; }
+    data = await res.json();
+  } catch (e) { toast(t('hist.fail', { e: e.message }), 'error'); return; }
+  const versions = data.versions || [];
+  $('infoTitle').textContent = t('hist.title', { t: n.title });
+  $('infoBody').innerHTML = versions.length
+    ? versions.map(v =>
+        '<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">' +
+          '<span style="flex:1;font-size:12.5px">' + escapeHtml(fmtTime(v.modified || '')) +
+            ' · ' + ((v.size || 0) >= 1024 ? ((v.size / 1024).toFixed(1) + (lang === 'en' ? ' KB' : ' КБ')) : ((v.size || 0) + ' B')) + '</span>' +
+          '<button onclick="previewVersion(\'' + encodeURIComponent(v.file) + '\')" title="' + escapeHtml(t('hist.preview')) + '">👁</button>' +
+          '<button onclick="restoreVersion(\'' + encodeURIComponent(v.file) + '\', \'' + escapeHtml(v.file) + '\')" title="' + escapeHtml(t('hist.restore')) + '">↩️</button>' +
+        '</div>').join('')
+    : '<div class="empty">' + escapeHtml(t('hist.empty')) + '</div>';
+  $('infoModal').style.display = 'flex';
+}
+
+async function previewVersion(fileEnc) {
+  const n = activeNote;
+  if (!n) return;
+  const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+  const res = await fetch('/api/history?id=' + encodeURIComponent(n.id) + '&file=' + fileEnc + '&max_sensitivity=' + encodeURIComponent(maxSens));
+  if (!res.ok) { toast(t('preview.fail', { e: await res.text() }), 'error'); return; }
+  const snap = await res.json();
+  // A locked session leaves the snapshot body encrypted: show a placeholder
+  // instead of raw ciphertext (enc:v2:/enc:v3:).
+  const bodyHtml = (snap.body_locked || /^enc:v[23]:/.test(snap.body || ''))
+    ? '<div class="empty">' + escapeHtml(t('hist.encrypted')) + '</div>'
+    : '<pre style="white-space:pre-wrap;font-size:12px;background:var(--panel2);padding:10px;border-radius:6px;max-height:50vh;overflow:auto">' + escapeHtml(snap.body || '') + '</pre>';
+  $('infoBody').innerHTML =
+    '<button class="chip" onclick="openHistory()">' + escapeHtml(t('hist.back')) + '</button>' +
+    '<div style="color:var(--muted);font-size:12px;margin:8px 0">' + escapeHtml(snap.sensitivity || '') + ' · ' + escapeHtml(fmtTime(snap.updated_at || '')) + '</div>' +
+    bodyHtml;
+}
+
+async function restoreVersion(fileEnc, fileName) {
+  const n = activeNote;
+  if (!n) return;
+  showConfirm(t('restore.title'), t('restore.text', { t: n.title, f: fileName }), async () => {
+    const maxSens = $('showSecret').checked ? 'restricted' : 'confidential';
+    const res = await fetch('/api/restore', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: n.id, file: decodeURIComponent(fileEnc), max_sensitivity: maxSens }),
+    });
+    if (!res.ok) { toast(t('restore.fail', { e: await res.text() }), 'error'); return; }
+    closeInfo();
+    await loadMeta(); await loadTree(); renderList();
+    await loadNote(n.id, { force: true, noTrack: true });
+    toast(t('restore.done'), 'ok');
+  });
+}
+
+/* ============================ access log page ============================ */
+// The log lives on its own page (/audit → /?view=audit, opened in a new tab):
+// full-width rows in #viewer, limit selector, client-side filtering. No modal.
+let auditView = false;
+let auditRows = [];      // loaded records (rotated tail + active file)
+let auditTotal = 0;      // all valid records on disk, both files
+let auditLimit = 1000;
+let auditActor = '';     // '' | 'mcp' | 'ui'
+let auditText = '';      // free-text filter (note_id, action, model, …)
+
+function openAccessLog() {
+  $('gearMenu').classList.remove('open');
+  window.open('/audit', '_blank'); // /audit 302s to /?view=audit
+}
+
+function setupAuditView() {
+  auditView = true;
+  document.body.classList.add('audit-mode');
+  // Chrome that belongs to the note list is hidden on the log page; the
+  // header keeps the logo (a link to /), the language toggle and a back chip.
+  for (const sel of ['.search-wrap', '#lockChip', '.menu-wrap', 'header button.primary']) {
+    const el = document.querySelector(sel);
+    if (el) el.style.display = 'none';
+  }
+  const header = document.querySelector('header');
+  const back = document.createElement('button');
+  back.className = 'chip';
+  back.textContent = t('log.back');
+  // Without data-i18n the chip would stay in the boot language when the user
+  // toggles 🌐 EN — applyI18n() walks exactly these markers.
+  back.dataset.i18n = 'log.back';
+  back.onclick = () => { location.href = '/'; };
+  header.insertBefore(back, header.children[1]); // right after the logo
+}
+
+function setAuditActor(a) { auditActor = a; renderAuditPage(); }
+function setAuditLimit(n) { auditLimit = n; loadAuditPage(); }
+
+async function loadAuditPage() {
+  try {
+    const d = await (await fetch('/api/audit?limit=' + auditLimit)).json();
+    auditRows = d.rows || [];
+    auditTotal = d.total || 0;
+  } catch (e) {
+    auditRows = []; auditTotal = 0;
+    toast(t('audit.fail', { e: e.message }), 'error');
+  }
+  renderAuditPage();
+}
+
+function auditFiltered() {
+  const q = auditText.trim().toLowerCase();
+  return auditRows.filter(r => {
+    if (auditActor && r.actor !== auditActor) return false;
+    if (!q) return true;
+    return ['note_id', 'action', 'model', 'client', 'sensitivity', 'ts']
+      .some(k => String(r[k] || '').toLowerCase().includes(q));
+  });
+}
+
+function auditRowsHtml(rows) {
+  if (!rows.length) return '<div class="empty">' + escapeHtml(t('log.empty')) + '</div>';
+  return rows.slice().reverse().map(r =>
+    '<div class="audit-row">' +
+      '<span class="audit-ts">' + escapeHtml(fmtTime(r.ts)) + '</span>' +
+      '<span class="badge" title="' + escapeHtml(r.actor === 'ui' ? t('audit.actor.ui.title') : t('audit.actor.mcp.title')) + '">' + (r.actor === 'ui' ? t('audit.actor.ui') : t('audit.actor.mcp')) + '</span>' +
+      (r.model || r.client ? '<span class="badge" style="opacity:.8" title="' + escapeHtml(t('audit.model.title')) + '">' + escapeHtml([r.model, r.client].filter(Boolean).join('@')) + '</span>' : '') +
+      '<span class="badge">' + escapeHtml(r.action || '') + '</span>' +
+      (r.note_id ? '<a class="badge" href="/?note=' + encodeURIComponent(r.note_id) + '" title="' + escapeHtml(t('audit.note.title')) + '">' + escapeHtml(r.note_id) + '</a>' : '') +
+      '<span class="badge">' + escapeHtml(r.sensitivity || '') + '</span>' +
+    '</div>').join('');
+}
+
+// renderAuditPage rebuilds the whole page shell (used on load and on language
+// switch); renderAuditRows only refreshes the row box + counter, so the text
+// filter keeps its focus while typing.
+function renderAuditPage() {
+  $('viewer').innerHTML =
+    '<div class="audit-page">' +
+      '<h3 id="auditHead"></h3>' +
+      '<div class="audit-toolbar">' +
+        '<button class="chip' + (auditActor === '' ? ' active' : '') + '" onclick="setAuditActor(\'\')">' + escapeHtml(t('log.all')) + '</button>' +
+        '<button class="chip' + (auditActor === 'mcp' ? ' active' : '') + '" onclick="setAuditActor(\'mcp\')">' + t('audit.actor.mcp') + '</button>' +
+        '<button class="chip' + (auditActor === 'ui' ? ' active' : '') + '" onclick="setAuditActor(\'ui\')">' + t('audit.actor.ui') + '</button>' +
+        '<input id="auditFilter" class="chip" style="flex:1;min-width:200px" placeholder="' + escapeHtml(t('log.ph')) + '" value="' + escapeHtml(auditText) + '" oninput="auditText=this.value;renderAuditRows()">' +
+        '<select id="auditLimitSel" title="' + escapeHtml(t('log.limit')) + '" onchange="setAuditLimit(+this.value)">' +
+          [100, 500, 1000].map(n => '<option value="' + n + '"' + (n === auditLimit ? ' selected' : '') + '>' + n + '</option>').join('') +
+        '</select>' +
+        '<button onclick="loadAuditPage()">' + t('log.refresh') + '</button>' +
+      '</div>' +
+      '<div id="auditRowsBox"></div>' +
+    '</div>';
+  $('auditFilter').focus();
+  renderAuditRows();
+}
+
+function renderAuditRows() {
+  const rows = auditFiltered();
+  $('auditHead').textContent = t('log.shown', { shown: rows.length, total: auditTotal });
+  $('auditRowsBox').innerHTML = auditRowsHtml(rows);
+}
+
+function openChangePassword() {
+  $('gearMenu').classList.remove('open');
+  $('infoTitle').textContent = t('cp.title');
+  $('infoBody').innerHTML =
+    '<div class="pw-wrap"><input id="cpOld" type="password" placeholder="' + escapeHtml(t('cp.old.ph')) + '" autocomplete="current-password"></div>' +
+    '<div class="pw-wrap"><input id="cpNew" type="password" placeholder="' + escapeHtml(t('cp.new.ph')) + '" autocomplete="new-password"></div>' +
+    '<div class="pw-wrap"><input id="cpRepeat" type="password" placeholder="' + escapeHtml(t('cp.repeat.ph')) + '" autocomplete="new-password"></div>' +
+    '<div style="color:var(--muted);font-size:12px;margin-top:6px">' + escapeHtml(t('cp.hint')) + '</div>' +
+    '<p id="cpError" class="err"></p>' +
+    '<div class="btn-row"><button class="primary" id="cpGo">' + escapeHtml(t('cp.go')) + '</button></div>';
+  $('infoModal').style.display = 'flex';
+  $('cpGo').onclick = submitChangePassword;
+  $('cpOld').focus();
+}
+
+async function submitChangePassword() {
+  const oldPw = $('cpOld').value, nw = $('cpNew').value, rp = $('cpRepeat').value;
+  if (!oldPw || !nw) { $('cpError').textContent = t('cp.fill'); return; }
+  if (nw !== rp) { $('cpError').textContent = t('cp.mismatch'); return; }
+  const res = await fetch('/api/change-password', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_password: oldPw, new_password: nw }),
+  });
+  if (!res.ok) { $('cpError').textContent = await res.text(); return; }
+  const d = await res.json();
+  sessionUnlocked = true;
+  closeInfo();
+  await refreshLockChip();
+  await loadMeta(); await loadTree(); renderList();
+  if (activeNote && activeNote.id) await loadNote(activeNote.id, { force: true, noTrack: true });
+  toast(t('cp.done', { n: d.rekeyed }), 'ok');
+}
+
+/* ============================ per-note encryption ============================ */
+async function toggleNoteEncryption() {
+  const n = activeNote;
+  if (!n) return;
+  if (n.body_encrypted) {
+    showConfirm(t('noteEncrypt.decrypt.title'), t('noteEncrypt.decrypt.text', { t: n.title }), async () => {
+      const res = await fetch('/api/note-encrypt', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: n.id, encrypt: false }),
+      });
+      if (!res.ok) { toast(t('err.prefix', { e: await res.text() }), 'error'); return; }
+      await loadMeta(); await loadTree(); renderList();
+      await loadNote(n.id, { force: true, noTrack: true });
+      toast(t('noteEncrypt.decrypt.done'), 'ok');
+    });
+  } else {
+    showConfirm(t('noteEncrypt.encrypt.title'), t('noteEncrypt.encrypt.text', { t: n.title }), async () => {
+      const res = await fetch('/api/note-encrypt', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: n.id, encrypt: true }),
+      });
+      if (!res.ok) { toast(t('err.prefix', { e: await res.text() }), 'error'); return; }
+      await loadMeta(); await loadTree(); renderList();
+      await loadNote(n.id, { force: true, noTrack: true });
+      toast(t('noteEncrypt.encrypt.done'), 'ok');
+    });
+  }
+}
+
+/* ============================ editor ============================ */
+function openEditor(note, preset) {
+  const editingNew = !note;
+  preset = preset || null;
+  // Unsaved editor changes: warn before opening another note (or a blank one).
+  if (editorDirty && $('f_body')) {
+    showConfirm(t('dirty.title'), t('dirty.text'), () => { editorDirty = false; openEditor(note, preset); });
+    return;
+  }
+  const n = note || {
+    id: '', title: '', scope: (preset && preset.scope) || 'recipes', project: (preset && preset.project) || '',
+    sensitivity: (meta.scopes[(preset && preset.scope) || 'recipes'] || {}).default_sensitivity || 'internal',
+    status: 'draft', tags: [], aliases: [], body: '', llm_access: false, supersedes: [],
+  };
+  const scopeOpts = Object.keys(meta.scopes || {}).map(k =>
+    '<option value="' + escapeHtml(k) + '" ' + (n.scope === k ? 'selected' : '') + '>' + escapeHtml(scopeName(k)) + '</option>').join('');
+  const sc0 = meta.scopes[n.scope] || {};
+  const allowed0 = (sc0.allowed_sensitivities || ['internal']).slice();
+  if (!allowed0.includes(n.sensitivity)) allowed0.push(n.sensitivity);
+  const sensOpts = allowed0.map(s =>
+    '<option value="' + escapeHtml(s) + '" ' + (n.sensitivity === s ? 'selected' : '') + '>' + escapeHtml(SENS_RU()[s] || s) + '</option>').join('');
+  const statusOpts = ['draft', 'verified', 'deprecated'].map(s =>
+    '<option value="' + s + '" ' + (n.status === s ? 'selected' : '') + '>' + (STATUS_RU()[s] || s) + '</option>').join('');
+
+  const viewer = $('viewer');
+  editorLocked = !!(note && note.body_locked);
+  viewer.innerHTML =
+    '<div class="note-content">' +
+      '<button class="back-btn" onclick="showList()">' + escapeHtml(t('backToList')) + '</button>' +
+      '<h1 class="note-title">' + (editingNew ? t('editor.new') : t('editor.edit')) + '</h1>' +
+      '<div class="form-grid">' +
+        '<div class="form-group full"><label>' + escapeHtml(t('editor.f.title')) + '</label><input id="f_title" value="' + escapeHtml(n.title) + '"></div>' +
+        '<div class="form-group full"><label>' + escapeHtml(t('editor.f.body')) + '</label>' +
+          '<div style="display:flex;gap:6px;margin-bottom:6px">' +
+            '<button class="chip active" id="edTabText" onclick="editorTab(\'text\')">' + escapeHtml(t('editor.tabText')) + '</button>' +
+            '<button class="chip" id="edTabPreview" onclick="editorTab(\'preview\')">' + escapeHtml(t('editor.tabPreview')) + '</button>' +
+          '</div>' +
+          '<textarea id="f_body">' + escapeHtml(n.body_locked ? '' : n.body) + '</textarea>' +
+          '<div id="edPreview" class="markdown-body" style="display:none;border:1px solid var(--border);border-radius:6px;padding:10px;min-height:120px"></div>' +
+        '</div>' +
+        (n.body_locked ? '<div class="form-group full"><div class="alert-box">' + escapeHtml(t('editor.locked')) + '</div></div>' : '') +
+        '<div class="form-group"><label>' + escapeHtml(t('editor.f.scope')) + '</label><select id="f_scope">' + scopeOpts + '</select></div>' +
+        '<div class="form-group"><label>' + escapeHtml(t('editor.f.project')) + '</label><input id="f_project" value="' + escapeHtml(n.project || '') + '"></div>' +
+        '<div class="form-group"><label>' + escapeHtml(t('editor.f.sens')) + '</label><select id="f_sens">' + sensOpts + '</select></div>' +
+        '<div class="form-group"><label>' + escapeHtml(t('editor.f.status')) + '</label><select id="f_status">' + statusOpts + '</select></div>' +
+        '<div class="form-group full"><label>' + escapeHtml(t('editor.f.tags')) + '</label><input id="f_tags" value="' + escapeHtml((n.tags || []).join(', ')) + '"></div>' +
+      '</div>' +
+      '<details class="secondary"><summary>' + escapeHtml(t('editor.additional')) + '</summary>' +
+        '<div class="form-grid" style="margin-top:8px">' +
+          '<div class="form-group"><label>' + escapeHtml(t('editor.f.id')) + '</label><input id="f_id" value="' + escapeHtml(n.id) + '" ' + (editingNew ? '' : 'readonly') + '></div>' +
+          '<div class="form-group full"><label>' + escapeHtml(t('editor.f.aliases')) + '</label><input id="f_aliases" value="' + escapeHtml((n.aliases || []).join(', ')) + '"></div>' +
+          '<div class="form-group full"><label>' + escapeHtml(t('editor.f.supersedes')) + '</label><input id="f_supersedes" value="' + escapeHtml((n.supersedes || []).join(', ')) + '"></div>' +
+        '</div>' +
+      '</details>' +
+      '<div class="note-actions">' +
+        '<button class="primary" onclick="saveNote()">' + escapeHtml(t('editor.save')) + '</button>' +
+        (editingNew ? '' : '<button onclick="renderNote(activeNote)">' + escapeHtml(t('editor.cancel')) + '</button>') +
+      '</div>' +
+    '</div>';
+  syncProjectLock();
+  $('f_scope').addEventListener('change', () => {
+    syncProjectLock();
+    // A scope switch selects that scope's DEFAULT sensitivity, not just the
+    // first allowed one.
+    const sc = meta.scopes[$('f_scope').value] || {};
+    const allowed = sc.allowed_sensitivities || [];
+    const def = sc.default_sensitivity || allowed[0] || 'internal';
+    $('f_sens').innerHTML = allowed.map(s =>
+      '<option value="' + escapeHtml(s) + '" ' + (s === def ? 'selected' : '') + '>' + escapeHtml(SENS_RU()[s] || s) + '</option>').join('');
+  });
+  // Any keystroke marks the editor dirty for the leave guard.
+  editorDirty = false;
+  $('f_body').addEventListener('input', () => { editorDirty = true; });
+  ['f_title', 'f_tags', 'f_aliases', 'f_supersedes'].forEach(fid => {
+    const el = $(fid);
+    if (el) el.addEventListener('input', () => { editorDirty = true; });
+  });
+}
+
+function editorTab(which) {
+  const body = $('f_body'), prev = $('edPreview');
+  if (which === 'preview') {
+    prev.innerHTML = renderNoteBody(body.value || '');
+    prev.querySelectorAll('a.wikilink').forEach(el => {
+      el.onclick = e => { e.preventDefault(); editorDirty = false; loadNote(el.dataset.note); };
+    });
+    body.style.display = 'none';
+    prev.style.display = '';
+    $('edTabText').classList.remove('active');
+    $('edTabPreview').classList.add('active');
+  } else {
+    body.style.display = '';
+    prev.style.display = 'none';
+    $('edTabPreview').classList.remove('active');
+    $('edTabText').classList.add('active');
+  }
+}
+
+function syncProjectLock() {
+  const sc = meta.scopes[$('f_scope').value] || {};
+  const proj = $('f_project');
+  proj.disabled = sc.allow_projects === false;
+  if (sc.allow_projects === false) proj.value = '';
+}
+
+async function saveNote() {
+  // A locked note keeps its stored body unless the user typed a replacement.
+  const typedBody = $('f_body').value;
+  const keepBody = editorLocked && typedBody === '';
+  const payload = {
+    id: $('f_id').value.trim(),
+    title: $('f_title').value.trim(),
+    scope: $('f_scope').value,
+    project: $('f_project').value.trim(),
+    sensitivity: $('f_sens').value,
+    tags: $('f_tags').value.split(',').map(s => s.trim()).filter(Boolean),
+    aliases: $('f_aliases').value.split(',').map(s => s.trim()).filter(Boolean),
+    supersedes: $('f_supersedes') ? $('f_supersedes').value.split(',').map(s => s.trim()).filter(Boolean) : [],
+    status: $('f_status').value,
+    body: keepBody ? '' : typedBody,
+    keep_body: keepBody,
+    secret: $('vaultSecret').value,
+  };
+  const res = await fetch('/api/note', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) { toast(t('save.fail', { e: await res.text() }), 'error'); return; }
+  const saved = await res.json();
+  editorDirty = false;
+  // A freshly created restricted note is invisible with the secret toggle off —
+  // enabling it here avoids an instant 403 when the note reloads.
+  if (payload.sensitivity === 'restricted' && !$('showSecret').checked) {
+    $('showSecret').checked = true;
+    LS_set('showSecret', true);
+  }
+  await loadMeta(); await loadTree();
+  await loadNote(saved.id, { noTrack: true });
+  toast(t('save.done'), 'ok');
+}
+
+/* ============================ lock session ============================ */
+function fmtExpiry(iso) {
+  try {
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+  } catch { return iso; }
+}
+async function refreshLockChip() {
+  const st = await (await fetch('/api/lock')).json();
+  const chip = $('lockChip');
+  if (st.unlocked) {
+    chip.textContent = t('lock.until', { time: fmtExpiry(st.expires_at) });
+    chip.className = 'pill open';
+    chip.title = t('lock.title.open');
+  } else {
+    chip.textContent = t('lock.closed');
+    chip.className = 'pill locked';
+    chip.title = t('lock.title.closed');
+  }
+}
+
+function openLockModal(after) {
+  lockAfter = after || null;
+  $('lockError').textContent = '';
+  $('lockPassword').value = '';
+  $('lockRepeat').value = '';
+  // A previously toggled 👁 must not leak into the next prompt.
+  $('lockPassword').type = 'password';
+  $('lockRepeat').type = 'password';
+  // "Fresh" (a first master password is being set) only when the base is
+  // truly clean: no encrypted bodies AND no envelope keypair on disk —
+  // vault.key.enc must already open with the password even at count 0.
+  const fresh = meta.encrypted_count === 0 && !meta.has_keypair;
+  $('lockWarn').style.display = fresh ? '' : 'none';
+  $('lockRepeatWrap').style.display = fresh ? '' : 'none';
+  $('lockTitle').textContent = fresh ? t('fresh.title') : t('unlock.title');
+  $('lockModal').style.display = 'flex';
+  $('lockPassword').focus();
+}
+function closeLockModal() { $('lockModal').style.display = 'none'; lockAfter = null; }
+
+$('lockEye').addEventListener('click', () => {
+  const show = $('lockPassword').type === 'password';
+  $('lockPassword').type = show ? 'text' : 'password';
+  $('lockRepeat').type = show ? 'text' : 'password';
+});
+$('lockPassword').addEventListener('keydown', e => { if (e.key === 'Enter') submitLockModal(); });
+$('lockRepeat').addEventListener('keydown', e => { if (e.key === 'Enter') submitLockModal(); });
+
+$('lockChip').addEventListener('click', async () => {
+  const st = await (await fetch('/api/lock')).json();
+  if (st.unlocked) {
+    showConfirm(t('lock.confirm.title'), t('lock.confirm.text'), async () => {
+      const res = await fetch('/api/lock', { method: 'POST' });
+      if (!res.ok) { toast(t('err.prefix', { e: await res.text() }), 'error'); return; }
+      sessionUnlocked = false;
+      await refreshLockChip();
+      await loadTree(); renderList(); // stale 🤖/session_llm badges must not survive the lock
+      if (activeNote && activeNote.id) await loadNote(activeNote.id);
+      toast(t('lock.done'), 'ok');
+    });
+    return;
+  }
+  await loadMeta();
+  openLockModal();
+});
+
+async function submitLockModal() {
+  const pw = $('lockPassword').value;
+  if (!pw) { $('lockError').textContent = t('lock.enterPw'); return; }
+  if (meta.encrypted_count === 0 && !meta.has_keypair) {
+    const repeat = $('lockRepeat').value;
+    if (pw !== repeat) { $('lockError').textContent = t('cp.mismatch'); return; }
+  }
+  const res = await fetch('/api/unlock', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pw }),
+  });
+  if (!res.ok) { $('lockError').textContent = await res.text(); return; }
+  sessionUnlocked = true;
+  closeLockModal();
+  await refreshLockChip();
+  await loadMeta();
+  await loadTree(); renderList(); // refresh 🤖/session_llm badges after unlock
+  if (lockAfter) { const fn = lockAfter; lockAfter = null; fn(); }
+  else if (activeNote && activeNote.id) await loadNote(activeNote.id);
+  toast(t('lock.doneUnlock'), 'ok');
+}
+
+/* ============================ gear menu: bulk ops ============================ */
+$('gearBtn').addEventListener('click', () => $('gearMenu').classList.toggle('open'));
+document.addEventListener('click', e => {
+  if (!$('gearMenu').contains(e.target) && e.target !== $('gearBtn')) $('gearMenu').classList.remove('open');
+});
+
+async function bulkEncrypt() {
+  $('gearMenu').classList.remove('open');
+  showConfirm(t('bulkEnc.title'), t('bulkEnc.text', { levels: (meta.encryption.levels || []).join(', ') }), async () => {
+    if (!lockHasSession()) { toast(t('needSession'), 'error'); openLockModal(bulkEncrypt); return; }
+    const res = await fetch('/api/encrypt', { method: 'POST' });
+    if (!res.ok) { toast(t('err.encryptBase', { e: await res.text() }), 'error'); return; }
+    const d = await res.json();
+    await loadMeta(); await loadTree(); renderList();
+    if (activeNote && activeNote.id) await loadNote(activeNote.id, { noTrack: true });
+    toast(t('bulkEnc.done', { n: d.encrypted }), 'ok');
+  });
+}
+async function bulkDecrypt() {
+  $('gearMenu').classList.remove('open');
+  showConfirm(t('bulkDec.title'), t('bulkDec.text'), async () => {
+    if (!lockHasSession()) { toast(t('needSession'), 'error'); openLockModal(bulkDecrypt); return; }
+    const res = await fetch('/api/decrypt', { method: 'POST' });
+    if (!res.ok) { toast(t('err.decryptBase', { e: await res.text() }), 'error'); return; }
+    const d = await res.json();
+    await loadMeta(); await loadTree(); renderList();
+    if (activeNote && activeNote.id) await loadNote(activeNote.id, { noTrack: true });
+    toast(t('bulkDec.done', { n: d.decrypted }), 'ok');
+  });
+}
+function lockHasSession() { return sessionUnlocked; }
+async function refreshSessionFlag() {
+  const st = await (await fetch('/api/lock')).json();
+  sessionUnlocked = st.unlocked === true;
+}
+async function refreshLockChipAndFlag() {
+  await refreshLockChip();
+  await refreshSessionFlag();
+}
+
+/* ============================ sidebar resizer ============================ */
+(function () {
+  const resizer = $('resizer'), sidebar = $('sidebar');
+  sidebar.style.width = (LS_get('sidebarWidth', 270)) + 'px';
+  let dragging = false;
+  resizer.addEventListener('mousedown', e => { dragging = true; e.preventDefault(); });
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    sidebar.style.width = Math.min(420, Math.max(220, e.clientX)) + 'px';
+  });
+  document.addEventListener('mouseup', () => {
+    if (dragging) { dragging = false; LS_set('sidebarWidth', parseInt(sidebar.style.width, 10) || 270); }
+  });
+})();
+
+/* ============================ mode toggle & boot ============================ */
+function setMode(m) {
+  mode = m;
+  LS_set('mode', m);
+  $('modeTree').className = m === 'tree' ? 'active' : '';
+  $('modeFeed').className = m === 'feed' ? 'active' : '';
+  renderList();
+}
+$('modeTree').addEventListener('click', () => setMode('tree'));
+$('modeFeed').addEventListener('click', () => setMode('feed'));
+$('showSecret').addEventListener('change', async () => {
+  LS_set('showSecret', $('showSecret').checked);
+  await loadTree(); renderList();
+});
+
+function showList() { document.body.classList.add('show-list'); }
+
+async function applyVaultKey() {
+  $('gearMenu').classList.remove('open');
+  if (activeNote && activeNote.id) await loadNote(activeNote.id, { noTrack: true });
+  toast($('vaultSecret').value ? t('vault.applied') : t('vault.cleared'), 'ok');
+}
+
+/* ============================ hotkeys ============================ */
+document.addEventListener('keydown', e => {
+  const tag = document.activeElement ? document.activeElement.tagName : '';
+  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (e.key === 'Escape') {
+    if ($('lockModal').style.display === 'flex') { closeLockModal(); return; }
+    if ($('confirmModal').style.display === 'flex') { closeConfirm(); return; }
+    if ($('infoModal').style.display === 'flex') { closeInfo(); return; }
+    $('gearMenu').classList.remove('open');
+    return;
+  }
+  const searchBox = () => { const el = auditView ? $('auditFilter') : $('q'); if (el) el.focus(); };
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchBox(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('f_body')) { e.preventDefault(); saveNote(); return; }
+  if (e.key === '/' && !inField) { e.preventDefault(); searchBox(); }
+});
+
+(async function boot() {
+  applyI18n(); // static chrome + title + lang attribute
+  // /audit lands here as /?view=audit: a dedicated full-width access log page
+  // instead of the notes workspace.
+  if (new URLSearchParams(location.search).get('view') === 'audit') {
+    setupAuditView();
+    await loadAuditPage();
+    return;
+  }
+  setMode(mode);
+  $('showSecret').checked = LS_get('showSecret', false);
+  if (window.matchMedia('(max-width: 640px)').matches) showList(); // mobile starts on the list
+  // Deep link from an agent's chat: ?note=<id> opens that note right away.
+  const deeplinkId = new URLSearchParams(location.search).get('note');
+  try {
+    await loadMeta();
+    await loadTree();
+    await refreshLockChipAndFlag();
+    renderList();
+    setInterval(refreshLockChipAndFlag, 60000); // keep the lock chip and flag fresh
+    if (deeplinkId) await loadNote(deeplinkId, { deeplink: true });
+  } catch (e) {
+    toast(t('daemon.unreachable', { e: e.message }), 'error');
+    $('list').innerHTML = '<div class="empty">' + escapeHtml(t('empty.noDaemon')) + '</div>';
+  }
+})();
+</script>
 </body>
 </html>

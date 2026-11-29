@@ -28,6 +28,18 @@ type Frontmatter struct {
 	VerifiedHash      string   `yaml:"verified_hash,omitempty" json:"verified_hash,omitempty"`
 	VerificationNotes []string `yaml:"verification_notes,omitempty" json:"verification_notes,omitempty"`
 	Supersedes        []string `yaml:"supersedes,omitempty" json:"supersedes,omitempty"`
+	// LLMAccess explicitly allows LLM/agent reads of the body of an
+	// at-rest-encrypted note while a session key is alive. Absent = no access.
+	LLMAccess bool `yaml:"llm_access,omitempty" json:"llm_access,omitempty"`
+	// Source records who created the note: "human" (web UI) or "mcp" (agent).
+	Source string `yaml:"source,omitempty" json:"source,omitempty"`
+	// Authorship: Author/Client capture the creator (e.g. "claude-sonnet-4" +
+	// "zcode", or "human" + "web-ui"), UpdatedBy — the last editor as
+	// "model@client". Deliberately NOT part of ContentHash(): setting or
+	// changing authorship must never invalidate a verified_hash.
+	Author    string `yaml:"author,omitempty" json:"author,omitempty"`
+	Client    string `yaml:"client,omitempty" json:"client,omitempty"`
+	UpdatedBy string `yaml:"updated_by,omitempty" json:"updated_by,omitempty"`
 }
 
 type Note struct {
@@ -35,6 +47,15 @@ type Note struct {
 	Body        string `yaml:"-" json:"body"`
 	RelPath     string `yaml:"-" json:"rel_path"`
 	AbsPath     string `yaml:"-" json:"abs_path,omitempty"`
+	// BodyEncrypted means the body on disk is an encrypted blob (enc:v1:…);
+	// it stays true even after successful in-memory decryption so the index
+	// never receives the plaintext.
+	BodyEncrypted bool `yaml:"-" json:"body_encrypted,omitempty"`
+	// BodyLocked means the body is currently unavailable (no/expired session key).
+	BodyLocked bool `yaml:"-" json:"body_locked,omitempty"`
+	// AccessHint is set for LLM/agent responses when the body was scrubbed:
+	// instructions what to ask the user for to gain access.
+	AccessHint string `yaml:"-" json:"access_hint,omitempty"`
 }
 
 type SearchQuery struct {
@@ -44,11 +65,18 @@ type SearchQuery struct {
 	MaxSensitivity string `json:"max_sensitivity,omitempty"`
 	Status         string `json:"status,omitempty"`
 	Tag            string `json:"tag,omitempty"`
-	Limit          int    `json:"limit,omitempty"`
+	// EncryptedOnly restricts results to notes whose bodies are encrypted at rest.
+	EncryptedOnly bool `json:"encrypted_only,omitempty"`
+	// LLMOnly restricts results to notes with llm_access enabled.
+	LLMOnly bool `json:"llm_only,omitempty"`
+	// Source filters by origin: "human" or "mcp"; empty = all.
+	Source string `json:"source,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
 }
 
 type SearchResult struct {
 	ID          string   `json:"id"`
+	URL         string   `json:"url,omitempty"` // deep link http://127.0.0.1:7860/?note=<id>
 	Title       string   `json:"title"`
 	Scope       string   `json:"scope"`
 	Project     string   `json:"project,omitempty"`
@@ -59,6 +87,9 @@ type SearchResult struct {
 	Snippet     string   `json:"snippet"`
 	RelPath     string   `json:"rel_path"`
 	UpdatedAt   string   `json:"updated_at,omitempty"`
+	Author      string   `json:"author,omitempty"`
+	Client      string   `json:"client,omitempty"`
+	UpdatedBy   string   `json:"updated_by,omitempty"`
 	Score       float64  `json:"score"`
 }
 

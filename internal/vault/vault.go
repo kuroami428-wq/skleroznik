@@ -3,8 +3,10 @@ package vault
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,6 +15,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"skleroznik/internal/lock"
 )
 
 var (
@@ -21,10 +25,21 @@ var (
 )
 
 const (
-	magicHeader = "SKLV1"
-	saltSize    = 16
-	kdfRounds   = 10000
+	magicHeaderV1 = "SKLV1"
+	magicHeaderV2 = "SKLV2" // PBKDF2-HMAC-SHA256
+	saltSize      = 16
+	kdfRounds     = 10000 // legacy v1 KDF rounds
+
+	magicBodyV1   = "SKLB1"
+	magicBodyV2   = "SKLB2" // PBKDF2-HMAC-SHA256, salt embedded in the blob
+	pbkdf2Iter    = 100_000
+	derivedKeyLen = 32
 )
+
+// deriveKDFKey runs PBKDF2-HMAC-SHA256 for the V2 formats.
+func deriveKDFKey(password string, salt []byte) ([]byte, error) {
+	return pbkdf2.Key(sha256.New, password, salt, pbkdf2Iter, derivedKeyLen)
+}
 
 var (
 	placeholderRe = regexp.MustCompile(`\{\{secret:([a-f0-9]{16,64})\}\}`)
@@ -56,7 +71,7 @@ func SecretHash(secret string) string {
 	return hex.EncodeToString(sum[:12]) // 24 hex chars (96 bits)
 }
 
-func deriveAESKey(passphrase string, salt []byte) []byte {
+func deriveAESKeyLegacy(passphrase string, salt []byte) []byte {
 	h := sha256.New()
 	h.Write([]byte("skleroznik-aes256-gcm-v1:"))
 	h.Write(salt)
@@ -87,7 +102,10 @@ func (v *Vault) StoreSecret(plaintext, passphrase string) (string, error) {
 		return "", err
 	}
 
-	key := deriveAESKey(passphrase, salt)
+	key, err := deriveKDFKey(passphrase, salt)
+	if err != nil {
+		return "", err
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
@@ -104,8 +122,8 @@ func (v *Vault) StoreSecret(plaintext, passphrase string) (string, error) {
 
 	ciphertext := gcm.Seal(nil, nonce, []byte(plaintext), []byte(hash))
 
-	out := make([]byte, 0, len(magicHeader)+len(salt)+len(nonce)+len(ciphertext))
-	out = append(out, []byte(magicHeader)...)
+	out := make([]byte, 0, len(magicHeaderV2)+len(salt)+len(nonce)+len(ciphertext))
+	out = append(out, []byte(magicHeaderV2)...)
 	out = append(out, salt...)
 	out = append(out, nonce...)
 	out = append(out, ciphertext...)
@@ -151,15 +169,32 @@ func (v *Vault) LoadSecret(hash, passphrase string) (string, error) {
 		return "", fmt.Errorf("read secret %s: %w", hash, err)
 	}
 
-	if len(raw) < len(magicHeader)+saltSize+12 || string(raw[:len(magicHeader)]) != magicHeader {
+	// Bound checks come BEFORE any slicing: a truncated file must not panic.
+	minLen := len(magicHeaderV2) + saltSize + 12 // magic + salt + nonce
+	if len(raw) < minLen {
+		return "", fmt.Errorf("corrupted vault file for %s", hash)
+	}
+	magic := magicHeaderV2
+	if string(raw[:len(magicHeaderV2)]) != magicHeaderV2 {
+		magic = magicHeaderV1 // legacy pre-PBKDF2 format
+	}
+	if string(raw[:len(magic)]) != magic {
 		return "", fmt.Errorf("corrupted vault file for %s", hash)
 	}
 
-	offset := len(magicHeader)
+	offset := len(magic)
 	salt := raw[offset : offset+saltSize]
 	offset += saltSize
 
-	key := deriveAESKey(passphrase, salt)
+	var key []byte
+	if magic == magicHeaderV2 {
+		key, err = deriveKDFKey(passphrase, salt)
+	} else {
+		key = deriveAESKeyLegacy(passphrase, salt)
+	}
+	if err != nil {
+		return "", err
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
@@ -292,4 +327,118 @@ func (v *Vault) UnsealText(text, passphrase string) (string, int, error) {
 		return text, 0, firstErr
 	}
 	return out, unlocked, nil
+}
+
+// --- Whole-body encryption (at-rest note locking) ---
+
+const (
+	// BodyEncPrefix marks a note body encrypted at rest (current v2 format:
+	// the PBKDF2 salt travels inside the blob).
+	BodyEncPrefix = "enc:v2:"
+	// BodyEncPrefixV1 marks legacy bodies (key derived from the global salt file).
+	BodyEncPrefixV1 = "enc:v1:"
+)
+
+// IsEncryptedBody reports whether a note body is an encrypted-at-rest blob
+// (any supported format version).
+func IsEncryptedBody(body string) bool {
+	for _, prefix := range []string{BodyEncPrefix, BodyEncPrefixV1, BodyEncPrefixV3} {
+		if !strings.HasPrefix(body, prefix) {
+			continue
+		}
+		_, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(body, prefix))
+		return err == nil && len(body) > len(prefix)+16
+	}
+	return false
+}
+
+// SealBody encrypts a whole note body with the master password (SKLB2: the
+// PBKDF2 salt travels inside the blob, so deleting the global salt file does
+// not make the notes unreadable). GCM authenticates the result.
+func SealBody(plaintext, password string) (string, error) {
+	if strings.TrimSpace(password) == "" {
+		return "", ErrMissingSecretKey
+	}
+	salt := make([]byte, saltSize)
+	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
+		return "", err
+	}
+	key, err := deriveKDFKey(password, salt)
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+	ct := gcm.Seal(nil, nonce, []byte(plaintext), []byte(magicBodyV2))
+	out := append(append([]byte(magicBodyV2), salt...), nonce...)
+	out = append(out, ct...)
+	return BodyEncPrefix + base64.StdEncoding.EncodeToString(out), nil
+}
+
+// UnsealBody decrypts a body sealed by SealBody (enc:v2:) or a legacy enc:v1:
+// blob (key derived from the password and the global salt file). A wrong
+// password fails GCM authentication.
+func UnsealBody(blob, password string) (string, error) {
+	if strings.TrimSpace(password) == "" {
+		return "", ErrMissingSecretKey
+	}
+	var magic, prefix string
+	switch {
+	case strings.HasPrefix(blob, BodyEncPrefix):
+		magic, prefix = magicBodyV2, BodyEncPrefix
+	case strings.HasPrefix(blob, BodyEncPrefixV1):
+		magic, prefix = magicBodyV1, BodyEncPrefixV1
+	default:
+		return "", ErrInvalidSecretKey
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(blob, prefix))
+	if err != nil || len(raw) < len(magic)+12 || string(raw[:len(magic)]) != magic {
+		return "", ErrInvalidSecretKey
+	}
+	if magic == magicBodyV2 && len(raw) < len(magic)+saltSize+12 {
+		// Salt and nonce must be fully present before the v2 slices below.
+		return "", ErrInvalidSecretKey
+	}
+	newCipher := func(key []byte) (cipher.AEAD, error) {
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return nil, err
+		}
+		return cipher.NewGCM(block)
+	}
+	var key []byte
+	var nonce, ct []byte
+	if magic == magicBodyV2 {
+		salt := raw[len(magic) : len(magic)+saltSize]
+		nonce, ct = raw[len(magic)+saltSize:len(magic)+saltSize+12], raw[len(magic)+saltSize+12:]
+		if key, err = deriveKDFKey(password, salt); err != nil {
+			return "", err
+		}
+	} else {
+		nonce, ct = raw[len(magic):len(magic)+12], raw[len(magic)+12:]
+		salt, saltErr := lock.EnsureSalt()
+		if saltErr != nil {
+			return "", saltErr
+		}
+		key = deriveAESKeyLegacy(password, salt)
+	}
+	aead, err := newCipher(key)
+	if err != nil {
+		return "", err
+	}
+	plain, err := aead.Open(nil, nonce, ct, []byte(magic))
+	if err != nil {
+		return "", ErrInvalidSecretKey
+	}
+	return string(plain), nil
 }

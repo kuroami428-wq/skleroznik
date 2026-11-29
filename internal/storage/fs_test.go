@@ -2,15 +2,19 @@ package storage
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"skleroznik/internal/domain"
+	"skleroznik/internal/lock"
 	"skleroznik/internal/testutil"
+	"skleroznik/internal/vault"
 )
 
 func testNote() *domain.Note {
@@ -77,6 +81,57 @@ func TestSaveOverwriteDeleteHistory(t *testing.T) {
 	}
 	if err := store.Delete(n.ID); err == nil {
 		t.Fatal("deleting absent note succeeded")
+	}
+}
+
+// TestPurge: unlike Delete, Purge leaves no .history snapshots — the note is
+// gone for good (.md, all versions, cache entries).
+func TestPurge(t *testing.T) {
+	cfg := testutil.Config(t)
+	store := NewFileStore(cfg)
+	n := testNote()
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	n.Body = "Второе поколение тела, достаточно длинное для снимка."
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(cfg.Storage.HistoryDir); len(entries) == 0 {
+		t.Fatal("precondition: overwrite should leave snapshots")
+	}
+	if err := store.Purge(n.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(n.AbsPath); !os.IsNotExist(err) {
+		t.Fatalf("note still exists: %v", err)
+	}
+	if entries, err := os.ReadDir(cfg.Storage.HistoryDir); err != nil || len(entries) != 0 {
+		t.Fatalf("purge must remove all snapshots: %d, %v", len(entries), err)
+	}
+	// A soft-deleted note (.md gone via MCP Delete, .history tails remain) has
+	// no live note to find, but Purge must still clean the tails up.
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Delete(n.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(n.AbsPath); !os.IsNotExist(err) {
+		t.Fatalf("soft delete must remove the .md: %v", err)
+	}
+	if entries, _ := os.ReadDir(cfg.Storage.HistoryDir); len(entries) == 0 {
+		t.Fatal("precondition: soft delete leaves history snapshots")
+	}
+	if err := store.Purge(n.ID); err != nil {
+		t.Fatalf("purge of a soft-deleted note must clean history tails: %v", err)
+	}
+	if entries, err := os.ReadDir(cfg.Storage.HistoryDir); err != nil || len(entries) != 0 {
+		t.Fatalf("purge must remove tails of a soft-deleted note: %d, %v", len(entries), err)
+	}
+	// Purging an already-purged note stays a successful no-op.
+	if err := store.Purge(n.ID); err != nil {
+		t.Fatal("purging an absent note must be a successful no-op")
 	}
 }
 
@@ -375,5 +430,238 @@ func TestMoveCannotOverwriteAnotherNote(t *testing.T) {
 	}
 	if _, err := os.Stat(originalPath); err != nil {
 		t.Fatalf("original lost: %v", err)
+	}
+}
+
+// TestListAndRestoreVersions covers version listing, restoring an older
+// snapshot, the sensitivity gate and resurrecting a deleted note from history.
+func TestListAndRestoreVersions(t *testing.T) {
+	t.Setenv("SKLEROZNIK_CACHE_DIR", t.TempDir())
+	cfg := testutil.Config(t)
+	store := NewFileStore(cfg)
+	n := testNote()
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	first := n.Body
+	n.Body = "Вторая, совершенно новая редакция подробного текста."
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	versions, err := store.ListVersions(n.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 1 {
+		t.Fatalf("want 1 snapshot, got %d", len(versions))
+	}
+	bak := versions[0]["file"].(string)
+
+	// Restore the first version: the body must revert.
+	if err := store.RestoreVersion(n.ID, bak, "restricted"); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	got, err := store.GetByID(n.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Body != first {
+		t.Fatalf("restore did not revert the body: %q", got.Body)
+	}
+
+	// A ceiling below the note's sensitivity is denied.
+	if err := store.RestoreVersion(n.ID, bak, "public"); err == nil {
+		t.Fatal("restore above the sensitivity ceiling must be denied")
+	}
+
+	// Delete, then resurrect from history.
+	if err := store.Delete(n.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetByID(n.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("note must be gone: %v", err)
+	}
+	if err := store.RestoreVersion(n.ID, bak, "internal"); err != nil {
+		t.Fatalf("resurrect deleted note: %v", err)
+	}
+	got, err = store.GetByID(n.ID)
+	if err != nil {
+		t.Fatalf("resurrected note must be readable: %v", err)
+	}
+	if got.Body != first {
+		t.Fatalf("resurrected body mismatch: %q", got.Body)
+	}
+}
+
+// TestRestorePlaintextIntoEncryptedLevel: a plaintext snapshot must not be
+// written to disk for an encrypted level with the session closed; with the
+// session open it lands re-encrypted.
+func TestRestorePlaintextIntoEncryptedLevel(t *testing.T) {
+	t.Setenv("SKLEROZNIK_CACHE_DIR", t.TempDir())
+	lock.ClearKey()
+	cfg := testutil.Config(t)
+	cfg.Encryption.Levels = []string{"restricted"}
+	store := NewFileStore(cfg)
+	if err := lock.SetMasterPassword("пароль-сессии", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lock.ClearKey() })
+
+	n := &domain.Note{Frontmatter: domain.Frontmatter{ID: "sec-note", Title: "Секретная заметка про ключи", Scope: "projects", Project: "crm", Sensitivity: "restricted"}, Body: "Секретное тело с подробным описанием ключей доступа."}
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(n.Body, "enc:v2:") {
+		t.Fatal("caller note must keep plaintext")
+	}
+
+	// Hand-craft a plaintext snapshot in history (as an old unencrypted save would leave).
+	plain := &domain.Note{Frontmatter: n.Frontmatter, Body: "Старое открытое секретное тело с длинным описанием ключей."}
+	raw, err := plain.RenderMarkdown()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bakName := n.ID + ".20250101-000000.000000000.md.bak"
+	if err := os.WriteFile(filepath.Join(cfg.Storage.HistoryDir, bakName), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Session closed: restore must be refused, disk keeps the ciphertext.
+	lock.ClearKey()
+	if err := store.RestoreVersion(n.ID, bakName, "restricted"); err == nil {
+		t.Fatal("plaintext restore without a session must be refused")
+	}
+	disk, err := os.ReadFile(n.AbsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(disk, []byte("enc:v2:")) {
+		t.Fatal("ciphertext on disk must be untouched by the refused restore")
+	}
+
+	// Session open: restore succeeds and the disk content is re-encrypted.
+	if err := lock.SetMasterPassword("пароль-сессии", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RestoreVersion(n.ID, bakName, "restricted"); err != nil {
+		t.Fatalf("restore with open session: %v", err)
+	}
+	disk, err = os.ReadFile(n.AbsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(disk, []byte("enc:v2:")) {
+		t.Fatal("restored plaintext must be re-encrypted on disk")
+	}
+	if bytes.Contains(disk, []byte("Старое открытое")) {
+		t.Fatal("plaintext must not leak to disk")
+	}
+}
+
+// TestSetLLMAccess flips the flag without touching the body or identity.
+func TestSetLLMAccess(t *testing.T) {
+	cfg := testutil.Config(t)
+	store := NewFileStore(cfg)
+	n := testNote()
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.SetLLMAccess(n.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.LLMAccess || got.ID != n.ID || got.Body != n.Body {
+		t.Fatalf("SetLLMAccess damaged the note: %+v", got)
+	}
+	reread, err := store.GetByID(n.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reread.LLMAccess {
+		t.Fatal("llm_access must persist")
+	}
+	if _, err := store.SetLLMAccess(n.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if reread, err = store.GetByID(n.ID); err != nil || reread.LLMAccess {
+		t.Fatalf("flag must flip back: %+v, %v", reread, err)
+	}
+}
+
+// readFileBody reads the raw (still encrypted) body of a stored note.
+func readFileBody(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := domain.ParseMarkdown(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed.Body
+}
+
+// TestRekey: the whole base re-seals under the new password, the envelope key
+// is re-wrapped, wrong old password is refused and nothing is written on
+// failure.
+func TestRekey(t *testing.T) {
+	cfg := testutil.Config(t)
+	cfg.Encryption.Levels = []string{"restricted"}
+	cfg.Storage.VaultDir = t.TempDir()
+	store := NewFileStore(cfg)
+	t.Setenv("SKLEROZNIK_CACHE_DIR", t.TempDir())
+	lock.SetMasterPassword("старый-пароль", time.Minute)
+	defer lock.ClearKey()
+
+	n := testNote()
+	n.Sensitivity = "restricted"
+	if err := store.Save(n); err != nil {
+		t.Fatal(err)
+	}
+	// Sanity: sealed under the old password; envelope pair created under it.
+	if !vault.IsEncryptedBody(readFileBody(t, n.AbsPath)) {
+		t.Fatal("note must be encrypted at rest")
+	}
+	if _, err := vault.EnsureKeyPair(cfg.Storage.VaultDir, "старый-пароль"); err != nil {
+		t.Fatal(err)
+	}
+	priv, err := vault.UnlockPrivateKey(cfg.Storage.VaultDir, "старый-пароль")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.SetEnvelopeKey(priv)
+
+	// Wrong old password: refused, file untouched.
+	before := readFileBody(t, n.AbsPath)
+	if _, err := store.Rekey("неверный", "новый-пароль"); err == nil {
+		t.Fatal("wrong old password must be refused")
+	}
+	if readFileBody(t, n.AbsPath) != before {
+		t.Fatal("failed rekey must not touch files")
+	}
+
+	rekeyed, err := store.Rekey("старый-пароль", "новый-пароль")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rekeyed != 1 {
+		t.Fatalf("rekeyed %d, want 1", rekeyed)
+	}
+	// The old password no longer decrypts; the new one does.
+	raw := readFileBody(t, n.AbsPath)
+	if _, err := vault.UnsealBody(raw, "старый-пароль"); err == nil {
+		t.Fatal("old password must not decrypt after rekey")
+	}
+	plain, err := vault.UnsealBody(raw, "новый-пароль")
+	if err != nil || plain != n.Body {
+		t.Fatalf("new password roundtrip: %v, %q", err, plain)
+	}
+	// The envelope key re-opens with the new password.
+	if _, err := vault.UnlockPrivateKey(cfg.Storage.VaultDir, "новый-пароль"); err != nil {
+		t.Fatalf("re-wrapped envelope key: %v", err)
+	}
+	if _, err := vault.UnlockPrivateKey(cfg.Storage.VaultDir, "старый-пароль"); err == nil {
+		t.Fatal("old password must not open the re-wrapped envelope key")
 	}
 }

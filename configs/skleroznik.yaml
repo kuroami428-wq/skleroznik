@@ -66,11 +66,6 @@ schema:
     - deprecated
 
 verifier:
-  enabled: true
-  endpoint: "http://127.0.0.1:11434/api/chat"
-  model: "qwen2.5:3b"
-  timeout_seconds: 25
-  target_os: "Fedora Linux (RPM/DNF)"
   forbidden_patterns:
     - pattern: "(?i)\\bapt(-get)?\\s+(install|update|upgrade|remove)\\b"
       message: "Обнаружена команда apt/apt-get в окружении Fedora Linux (используйте dnf/rpm)"
@@ -78,3 +73,10 @@ verifier:
       message: "Обнаружена потенциально разрушительная команда rm -rf /"
     - pattern: "(?i)(BEGIN\\s+((RSA|OPENSSH|EC|PGP|ENCRYPTED)\\s+)?PRIVATE\\s+KEY|ghp_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,})"
       message: "Обнаружен приватный ключ или API-токен в открытом виде"
+
+
+encryption:
+  # levels: ["restricted", "confidential"]  # тела каких уровней шифровать на диске
+  # lock_ttl_minutes: 15                    # срок жизни сессии разлочки (веб-UI, замок 🔒)
+  levels: []
+  lock_ttl_minutes: 15

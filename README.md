@@ -1,40 +1,56 @@
 # Склерозник (sklr)
 
-Единая база знаний («склерозник») и подсистема памяти для человека и ИИ-агентов (Antigravity, Codex, ZCode, 1C-AI и др.) на языке Go.
+Единая база знаний для человека и ИИ-агентов: **один демон — два интерфейса**.
 
-## Возможности
+## Архитектура
 
-- **Полнотекстовый поиск (FTS5):** Быстрый поиск заметок на SQLite FTS5 с поддержкой морфологии, русской стемматики и синонимов.
-- **MCP-сервер:** Встроенный сервер Model Context Protocol (`sklr mcp`) по протоколу stdio JSON-RPC 2.0 (`tools/list`, `tools/call`: `skleroznik_search`, `skleroznik_get`, `skleroznik_add`).
-- **Секретное хранилище (.vault):** Автоматическое маскирование и шифрование секретов (AES-256-GCM) в тексте заметок.
-- **Веб-интерфейс:** Локальный UI для просмотра и поиска заметок (`sklr ui`).
-- **Иерархия заметок:** Поддержка разделов (`01_system`, `02_recipes`, `03_projects`, `04_restricted`), уровней чувствительности (`public`, `internal`, `confidential`, `restricted`) и статусов (`draft`, `verified`, `outdated`).
-
-## Сборка и установка
-
-```bash
-go build -o ~/.local/bin/sklr ./cmd/sklr
-ln -sf ~/.local/bin/sklr ~/.local/bin/skleroznik
+```
+systemd user-сервис (автостарт)
+   └─ sklr daemon  ← ядро; ключ шифрования живёт только в его RAM
+        ├─ UI для человека:  http://127.0.0.1:7860/
+        └─ MCP для ИИ:       http://127.0.0.1:7860/mcp  (HTTP-транспорт)
+             └─ sklr mcp — stateless stdio-прокси (без ключей и состояния) для MCP-клиентов (ZCode)
 ```
 
-## Использование CLI
+- **CLI-интерфейса заметок нет**: человек работает в web-UI, агенты — через MCP.
+- **Уровни допуска** public < internal < confidential < restricted; restricted-заметки
+  скрыты от клиентов с дефолтным допуском (в т.ч. от удаления).
+- **Шифрование тел на диске** (AES-256-GCM, PBKDF2-HMAC-SHA256 100k, соль внутри
+  блоба SKLB2): уровни задаются в `encryption.levels` конфига. Пароль/ключ нигде
+  не хранятся — только в памяти демона; демон остановлен → доступ закрыт.
+- **Гейт LLM**: агент получает тело зашифрованной заметки только при
+  `llm_access: true` И разлоченной сессии; иначе — `body_locked` + `access_hint`
+  с инструкцией попросить пользователя.
+- **Веб-UI**: поиск (с фаззи-фолбэком на опечатках), фильтры (допуск/статус/тег),
+  редактор, разлочка/шифрование, удаление, версии (.history) и откат, галка
+  «🤖 Доступ LLM», баннеры для залоченных заметок.
+- **MCP-инструменты**: search, get, add (без молчаливой перезаписи), update
+  (с `expected_hash` против конфликтов), delete, list, projects, history + откат.
+  **Resources**: `skleroznik://note/{id}`.
+- **Аудит**: чтения confidential/restricted и мутации агентов пишутся в
+  `~/.local/state/skleroznik/audit.jsonl`.
+- **Live-индексация**: внешние правки .md подхватываются через fsnotify.
+
+## Запуск
 
 ```bash
-# Поиск по базе
-sklr search "запрос"
-
-# Поиск внутри проекта
-sklr search "ошибка" --project skynet
-
-# Чтение заметки
-sklr get <id>
-
-# Добавление заметки
-sklr add --title "Название" --scope projects --project skynet --tags "tag1,tag2" --body "Текст"
-
-# Запуск MCP-сервера
-sklr mcp
-
-# Запуск веб-интерфейса
-sklr ui
+sklr daemon        # ядро (UI + MCP)
+sklr mcp           # stdio-прокси для MCP-клиентов
+systemctl --user enable --now skleroznik.service   # автостарт
 ```
+
+## Конфиг
+
+`~/.agents/knowledge/skleroznik.yaml` (см. `configs/skleroznik.yaml`):
+scopes/уровни допуска, `encryption.levels`, `encryption.lock_ttl_minutes`,
+`verifier.forbidden_patterns` (статический фактчекер).
+
+## Сборка
+
+```bash
+go build -trimpath -o ~/.local/bin/sklr ./cmd/skleroznik
+go test ./...
+```
+
+Дорожная карта: граф заметок ([[wiki-links]], обратные ссылки, индикация
+устаревших), Docker-обёртка.

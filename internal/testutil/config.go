@@ -19,9 +19,8 @@ func Config(t testing.TB) *config.Config {
 	base := t.TempDir()
 	cfg.Storage.Root = filepath.Join(base, "knowledge")
 	cfg.Storage.HistoryDir = filepath.Join(cfg.Storage.Root, ".history")
+	cfg.Storage.VaultDir = filepath.Join(cfg.Storage.Root, ".vault")
 	cfg.Index.DBPath = filepath.Join(base, "cache", "index.db")
-	cfg.Verifier.Enabled = false
-	cfg.Verifier.Endpoint = ""
 	if err := cfg.EnsureDirectories(); err != nil {
 		t.Fatal(err)
 	}
