@@ -49,7 +49,7 @@ go build -trimpath -o ~/.local/bin/sklr ./cmd/skleroznik && sklr daemon
 #### 1. Запуск «из коробки»
 
 ```bash
-git clone https://github.com/kartashoffvbif-blip/skleroznik.git
+git clone https://github.com/kuroami428-wq/skleroznik.git
 cd skleroznik
 docker compose up -d
 ```
@@ -86,7 +86,7 @@ docker compose up -d
 
 1. **Сборка:**
    ```bash
-   git clone https://github.com/kartashoffvbif-blip/skleroznik.git
+   git clone https://github.com/kuroami428-wq/skleroznik.git
    cd skleroznik
    go build -trimpath -o ~/.local/bin/sklr ./cmd/skleroznik
    ```
